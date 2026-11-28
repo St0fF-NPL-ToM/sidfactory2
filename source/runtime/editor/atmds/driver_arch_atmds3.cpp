@@ -89,18 +89,25 @@ namespace Editor
 				}
 			}
 		}
-		return { od, out };
+		// Create a buffer of the exact size of the packed data and copy the data into it
+		if ( out < MAX_ORDER_PACKED_SIZE ) {
+			uint8_t* pd = new uint8_t[ out ];
+			memcpy( pd, od, out );
+			return { pd, out };
+		} else return {}; // error state.
 	}
+
 	EventsUnpackResult ATMDS3TrackEvents::Unpack( IDataSourceEvents& o, uint8_t* str ) const noexcept
 	{
 		// Lies den Eingabestrom eines Tracks … ACHTUNG: Repeat nicht vergessen!
 		unsigned			 index{}, repeat{}, pos{};
-		int					 vol{ -1 }, spd{ -1 }, trp{ 0 }, lc{ -1 };
+		int					 vol{ -1 }, spd{ -1 };
 		std::map< int, int > rowStarts;
 		bool				 trpC{ true }; // always tell SF2 to start with TRP #0
 		rowStarts[ 0 ] = 0;
+		EventsUnpackResult r{ .m_LastCommandSet = 0xff };
 
-		while ( pos < MAX_ORDER_PACKED_SIZE ) {
+		do {
 			uint8_t C = str[ pos++ ];
 			if ( C == 0xff ) { // STOP
 				o.SetSentinel( index, SentinelType::Stop, Semantic::Parameter );
@@ -118,9 +125,9 @@ namespace Editor
 			} else if ( C >= 0xc0 ) {
 				repeat = C & 0x1f;
 			} else if ( C >= 0x80 ) {
-				const auto nt = C >= 0xa0 ? C & 0x1f : 0xa0 - C;
-				trpC		  = nt != trp;
-				trp			  = nt;
+				const auto nt		 = C >= 0xa0 ? C & 0x1f : 0xa0 - C;
+				trpC				 = nt != r.m_LastParameterSet;
+				r.m_LastParameterSet = nt;
 			} else if ( C >= 0x60 ) {
 				spd = C & 0x1f;
 			} else {								   // eine Sequenz - also ein Event …
@@ -128,15 +135,19 @@ namespace Editor
 				// Sequenz selbst
 				evt.m_Payload = C;
 				// Transpose-Änderung?
-				if ( trpC ) o.SetValue( trp, index, Semantic::Parameter ), trpC = false;
+				if ( trpC ) o.SetValue( r.m_LastParameterSet, index, Semantic::Parameter ), trpC = false;
 				// Kommando zusammenbauen?
-				if ( vol >= 0 || spd >= 0 ) evt.m_Command = lc = GetTrackCommandIndex( vol, spd );
+				if ( vol >= 0 || spd >= 0 ) evt.m_Command = r.m_LastCommandSet = GetTrackCommandIndex( vol, spd );
 				++index;
 				for ( int i = 0; i < repeat; ++i, ++index ) o[ index ] = evt;
 				repeat = 0;
 			}
-		}
-		return { index, pos, static_cast< uint8_t >( trp ), static_cast< uint8_t >( lc ), false };
+		} while ( pos < MAX_ORDER_PACKED_SIZE );
+
+		r.m_PackedSize		  = pos;
+		r.m_Length			  = index + 1;
+		r.m_PackingErrorState = pos < MAX_ORDER_PACKED_SIZE;
+		return r;
 	}
 
 	EventsPackedRowPos ATMDS3TrackEvents::GetNextIndexPackedPosition( int inIndex, uint8_t* m_Data,
@@ -290,7 +301,14 @@ namespace Editor
 				}
 			}
 		}
-		return { ouTernalBuffer, int( tgt - ouTernalBuffer ) };
+
+		// Create a buffer of the exact size of the packed data and copy the data into it
+		const int sz = tgt - ouTernalBuffer;
+		if ( sz < MAX_SEQUENCE_PACKED_SIZE ) {
+			uint8_t* pd = new uint8_t[ sz ];
+			memcpy( pd, ouTernalBuffer, sz );
+			return { pd, sz };
+		} else return {}; // error state.
 	}
 	EventsUnpackResult ATMDS3SectorEvents::Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept
 	{
@@ -345,9 +363,11 @@ namespace Editor
 					hasNote = rowDone = false;
 				}
 			}
-		} while ( *src != 0xff );
+			// the check makes sure we do not access memory behind our block.
+		} while ( ( src - inTernalBuffer < MAX_SEQUENCE_PACKED_SIZE ) && ( *src != 0xff ) );
 		outData.SetSentinel( row, SentinelType::Stop, Semantic::Parameter );
-		return { row, unsigned( src - inTernalBuffer ), lis, lcs, false };
+		const auto diff = src - inTernalBuffer;
+		return { row, unsigned( diff + 1 ), lis, lcs, diff == MAX_SEQUENCE_PACKED_SIZE };
 	}
 	EventsPackedRowPos ATMDS3SectorEvents::GetNextIndexPackedPosition( int inIndex, uint8_t* inData,
 																	   uint16_t inDataSize ) const noexcept
@@ -634,7 +654,7 @@ namespace Editor
 		const DriverInfo& di, const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
 		auto sc = GetSequenceUsageCount( di, mem );
-		for ( int i = sc.size() - 1; i > 0; --i )
+		for ( int i = sc.size() - 1; i >= 0; --i )
 			if ( sc[ i ] > 0 ) return i;
 		return 0xff;
 	}

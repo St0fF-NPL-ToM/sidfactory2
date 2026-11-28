@@ -32,7 +32,6 @@ namespace Editor
 							int						   inBlockSize,
 							unsigned char			   inSequenceIndex );
 		DataSourceSequence( const DataSourceSequence& inOther );
-		virtual ~DataSourceSequence() = default;
 
 		void					operator=( const DataSourceSequence& inRhs );
 

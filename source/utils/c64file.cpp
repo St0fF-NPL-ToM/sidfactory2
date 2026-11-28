@@ -55,7 +55,7 @@ namespace Utility
 
 	C64File::~C64File()
 	{
-		delete m_Data;
+		delete[] m_Data;
 	}
 
 	//----------------------------------------------------------------------------------------------------
@@ -174,7 +174,7 @@ namespace Utility
 
 	//----------------------------------------------------------------------------------------------------
 
-	unsigned char& C64File::operator[](int inAddress) 
+	unsigned char& C64File::operator[](int inAddress)
 	{
 		FOUNDATION_ASSERT(m_Data != nullptr);
 		FOUNDATION_ASSERT(inAddress >= m_TopAddress && inAddress < m_BottomAddress);
@@ -326,7 +326,7 @@ namespace Utility
 	}
 
 
-	const std::string C64FileReader::ReadNullTerminatedString() 
+	const std::string C64FileReader::ReadNullTerminatedString()
 	{
 		unsigned short search_address = m_Address;
 
@@ -358,7 +358,7 @@ namespace Utility
 	}
 
 
-	const std::vector<unsigned char> C64FileReader::ReadBytes(unsigned int inByteCount) 
+	const std::vector<unsigned char> C64FileReader::ReadBytes(unsigned int inByteCount)
 	{
 		std::vector<unsigned char> output;
 
@@ -391,31 +391,31 @@ namespace Utility
 		return m_Address;
 	}
 
-	
+
 	unsigned short C64FileWriter::GetEndAddress() const
 	{
 		return m_File.GetBottomAddress();
 	}
 
-	
+
 	bool C64FileWriter::IsAtEndAddress() const
 	{
 		return m_Address == GetEndAddress();
 	}
 
-	
+
 	bool C64FileWriter::HasPassedEnd() const
 	{
 		return m_Address > GetEndAddress();
 	}
 
-	
+
 	const bool C64FileWriter::WriteByte(unsigned char inByte)
 	{
 		FOUNDATION_ASSERT(!HasPassedEnd());
 		FOUNDATION_ASSERT(m_MayExtendFileSize || !IsAtEndAddress());
 		FOUNDATION_ASSERT(m_Address < 0Xffff);
-		
+
 		unsigned short new_address = m_Address + 1;
 		if (new_address >= m_File.GetBottomAddress())
 			m_File.MoveBottomAddress(new_address);
@@ -426,7 +426,7 @@ namespace Utility
 		return true;
 	}
 
-	
+
 	const bool C64FileWriter::WriteWord(unsigned short inWord)
 	{
 		FOUNDATION_ASSERT(!HasPassedEnd());
@@ -445,7 +445,7 @@ namespace Utility
 		return true;
 	}
 
-	
+
 	const bool C64FileWriter::WriteUInt(unsigned int inUInt)
 	{
 		FOUNDATION_ASSERT(!HasPassedEnd());
@@ -466,7 +466,7 @@ namespace Utility
 		return true;
 	}
 
-	
+
 	const bool C64FileWriter::WriteInt(int inInt)
 	{
 		return WriteUInt(static_cast<unsigned int>(inInt));

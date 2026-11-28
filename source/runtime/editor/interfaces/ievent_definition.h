@@ -120,12 +120,15 @@ namespace Editor
 		ValueContext m_Value{};		// Context of the basic field value
 		SentinelDef	 m_Sentinels{}; // Set of allowed sentinels in this field
 		// For checking if this field actually participates …
-		bool		 IsUsed() const noexcept { return m_Value.m_Minimum < m_Value.m_Maximum; }
-		uint8_t		 GetDefault() const noexcept
+		bool		 IsUsed() const noexcept
+		{ return ( m_Value.m_Minimum < m_Value.m_Maximum ) && bool( m_Sentinels.m_Count ); }
+		uint8_t GetDefault() const noexcept
 		{
 			if ( auto esp = m_Sentinels.SentinelPos( SentinelType::Empty ); esp != -1 )
 				return m_Sentinels.m_Values[ esp ];
-			else return m_Value.m_Default != INT16_MIN ? m_Value.m_Default : m_Value.m_Offset;
+			else // explanation: in case there's no "empty" sentinel, the default will be used
+				// and in case the default is unset, we'll fall back to the offset value.
+				return m_Value.m_Default != INT16_MIN ? m_Value.m_Default : m_Value.m_Offset;
 		}
 		FieldDefinition()						  = default;
 		FieldDefinition( const FieldDefinition& ) = default;
@@ -209,7 +212,7 @@ namespace Editor
 		const char* GetSentinelText( SentinelType t, Semantic s ) const noexcept
 		{
 			const auto sv = field( s ).m_Sentinels.GetSentinel( t );
-			if ( !m_SentinelDisplayFormat.contains( sv ) ) return nullptr;
+			if ( !m_SentinelDisplayFormat.contains( sv ) ) return "";
 			else return m_SentinelDisplayFormat.at( sv ).c_str();
 		}
 		uint8_t GetMinimum( Semantic s ) const noexcept { return field( s ).m_Value.m_Minimum; }

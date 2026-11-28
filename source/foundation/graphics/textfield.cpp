@@ -131,6 +131,8 @@ namespace Foundation
 	{
 		SDL_FreeSurface(m_Surface);
 		SDL_DestroyTexture(m_Texture);
+		delete[] m_ScreenCharacterCellBuffer;
+		delete[] m_ScreenColorCellBuffer;
 	}
 
 	//------------------------------------------------------------------------------------------------------------------------------------------------

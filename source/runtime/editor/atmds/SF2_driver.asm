@@ -243,13 +243,15 @@
     //     .fill aux.size(), aux.get( i )
     // }
 }
-
-.segment SF2_IRQ [start=$0900,outPrg="SF2irq.prg"]
-.byte 			$a9, $00, $20, $00, $10, $78, $a2, $00
-.byte			$8e, $0e, $dc, $e8, $8e, $1a, $d0, $a9
-.byte			$20, $8d, $14, $03, $a9, $c0, $8d, $15
-.byte			$03, $a9, $32, $8d, $12, $d0, $58, $60
-.byte			$a9, $1b, $8d, $11, $d0, $ea, $ea, $ea
-.byte			$ea, $ea, $ea, $ee, $20, $d0, $20, $06
-.byte			$10, $ce, $20, $d0, $6e, $19, $d0, $4c
-.byte			$31, $ea
+.macro dump_SF2_IRQ() {
+    .segment SF2_IRQ [start=$0900,outPrg="SF2irq.prg"]
+    .byte 			$a9, $00, $20, $00, $10, $78, $a2, $00
+    .byte			$8e, $0e, $dc, $e8, $8e, $1a, $d0, $a9
+    .byte			$20, $8d, $14, $03, $a9, $c0, $8d, $15
+    .byte			$03, $a9, $32, $8d, $12, $d0, $58, $60
+    .byte			$a9, $1b, $8d, $11, $d0, $ea, $ea, $ea
+    .byte			$ea, $ea, $ea, $ee, $20, $d0, $20, $06
+    .byte			$10, $ce, $20, $d0, $6e, $19, $d0, $4c
+    .byte			$31, $ea
+    .segment Default
+}

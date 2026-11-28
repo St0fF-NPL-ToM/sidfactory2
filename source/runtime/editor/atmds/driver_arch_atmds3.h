@@ -45,8 +45,23 @@
 #include "runtime/editor/interfaces/idriver_architecture.h"
 #include "runtime/editor/interfaces/ievent_definition.h"
 
+#include <cstdint>
+
+namespace ATMDS3
+{
+	enum class TableID : uint8_t _TableID;
+
+	// openly exported driver assembly call addresses
+	constexpr uint16_t driver_init_address		 = 0x1000;
+	constexpr uint16_t driver_play_address		 = 0x1003;
+	constexpr uint16_t driver_set_volume_address = 0x1006;
+	constexpr uint16_t driver_file_text_address	 = 0x1020;
+	constexpr uint16_t driver_file_text_length	 = 0x20;
+}
+
 namespace Editor
 {
+
 	enum class ATMDS3_CMD : uint8_t {
 		none	= 0,
 		uses_AD = ( 1 << 0 ),

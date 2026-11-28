@@ -49,6 +49,8 @@
 #import "ATMDS3_data.asm"
 #import "ATPLR-3.2-SF2.asm"
 
+.enum { MSP = 0, SONG = 1, GLIDE = 2, INSTRUMENT = 3, WAVE = 4, PULSE = 5, FILTER = 6, TRACK_CMD = 7, SECTOR_CMD = 8 };
+
 // added a "dry run" for determining size of driver code (in case it changes)
 // (I should have simply counted by hand, though.)
 .segment Dry [start=$f80,virtual]
@@ -73,23 +75,23 @@ SF2_driverCalls( pinit, pplay )
 // Table-Definitions
 // Type, ID, Name, TextFieldWidth, DataLayout, Properties, InsDelID, CrActID, ColorID, Address, Columns, Rows, visRows
 .const TABS = List().add(
-    DriverTable( Generic_Table, 0, "TrackCmds", 0, ColumnMajor, IndexAsContinuousMemory, $ff, $ff, $ff, code_end, 2, 32, 4 ),
-    DriverTable( Generic_Table, 1, "Multi", 0, RowMajor, IndexAsContinuousMemory, $ff, $ff, $ff, speed_table, 1, 4, 4 ),
-    DriverTable( Generic_Table, 2, "Song", 32, ColumnMajor, IndexAsContinuousMemory, $ff, $ff, $ff, tunedats, 8, 4, 4 ),
-    DriverTable( Instrument_Table, 3, "INS AD SR WP PP FP V1 V2 V3 HR H1 H2", 32, ColumnMajor, LayoutAddVertically | IndexAsContinuousMemory, $ff, $ff, $ff, adtb, 11, 32, 8 ),
-    DriverTable( Command_Table, 4, "Sequence Commands", 0, ColumnMajor, LayoutAddVertically | IndexAsContinuousMemory, $ff, $ff, $ff, code_end+64, 8, 64, 8 ),
-    DriverTable( Generic_Table, 5, "Wave", 0, RowMajor, IndexAsContinuousMemory, $ff, $ff, $ff, wave, 2, 256, 8 ),
-    DriverTable( Generic_Table, 6, "Pulse", 0, RowMajor, IndexAsContinuousMemory, $ff, $ff, $ff, ptb1, 2, 256, 8 ),
-    DriverTable( Generic_Table, 7, "Filter", 0, RowMajor, IndexAsContinuousMemory, $ff, $ff, $ff, ftb1, 2, 256, 8 ),
-    DriverTable( Generic_Table, 8, "Glide", 0, RowMajor, IndexAsContinuousMemory, $ff, $ff, $ff, gldtbl, 2, 32, 8 )
+    DriverTable( Generic_Table,     MSP,        "Multi",                0,  RowMajor,       0,                      $ff, $ff, $ff, speed_table, 1, 4, 4 ),
+    DriverTable( Generic_Table,     SONG,       "sOng",                 32, RowMajor,       0,                      $ff, $ff, $ff, tunedats, 8, 4, 4 ),
+    DriverTable( Instrument_Table,  INSTRUMENT, "Instruments",          32, ColumnMajor,    LayoutAddVertically,    $ff, $ff, $ff, adtb, 11, 32, 8 ),
+    DriverTable( Generic_Table,     WAVE,       "Wave",                 0,  RowMajor,       0,                      $ff, $ff, $ff, wave, 2, 256, 12 ),
+    DriverTable( Generic_Table,     PULSE,      "Pulse",                0,  RowMajor,       0,                      $ff, $ff, $ff, ptb1, 2, 256, 12 ),
+    DriverTable( Generic_Table,     FILTER,     "Filter",               0,  RowMajor,       0,                      $ff, $ff, $ff, ftb1, 2, 256, 12 ),
+    DriverTable( Generic_Table,     GLIDE,      "Glide",                0,  RowMajor,       0,                      $ff, $ff, $ff, gldtbl, 2, 32, 12 ),
+    DriverTable( Generic_Table,     TRACK_CMD,  "TrackCmds",            0,  ColumnMajor,    0,                      $ff, $ff, $ff, code_end, 2, 32, 12 ),
+    DriverTable( Command_Table,     SECTOR_CMD, "Sequence Commands",    16, ColumnMajor,    LayoutAddVertically,    $ff, $ff, $ff, code_end+64, 8, 64, 4 )
 )
 // TableID, InstrumentDataPointerPosition, PointerAndValue, InstrumentDataConditionalValuePosition,
 // ConditionValueAndValue, ConditionEqualityValue, TableDataType, TableJumpMarkerValuePosition,
 // TableJumpMarkerValue, TableJumpDestinationIndexPosition
 .const INSDAT = List().add(
-    InstrumentData( 5, 2, 255, 2, 0, 0, 1, 0, 144, 1 ),
-    InstrumentData( 6, 3, 255, 3, 255, 255, 1, 0, 255, 1 ),
-    InstrumentData( 7, 4, 255, 4, 255, 255, 1, 0, 255, 1 )
+    InstrumentData( WAVE, 2, 255, 2, 0, 0, 1, 0, 144, 1 ),
+    InstrumentData( PULSE, 3, 255, 3, 255, 255, 1, 0, 255, 1 ),
+    InstrumentData( FILTER, 4, 255, 4, 255, 255, 1, 0, 255, 1 )
 )
 // prepend Driver Information Blocks
 SF2_driver( "AcidPlayer-3.2.26", $ac, "3.2.26", DB, TABS,

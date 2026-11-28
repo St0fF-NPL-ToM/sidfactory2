@@ -117,6 +117,15 @@ set( BN "\"${_bd}.${_id}\"" )
 string( TOUPPER "${CMAKE_HOST_SYSTEM_NAME}" PLATFORM )
 add_compile_definitions( _SF2_${PLATFORM} _BUILD_NR=${BN} )
 
+if ( CMAKE_BUILD_TYPE MATCHES "Debug" )
+    if ( CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" )
+        add_compile_options( -fsanitize=address -fno-omit-frame-pointer )
+        add_link_options( -fsanitize=address )
+    elseif( MSVC )
+        add_compile_options( /fsanitize=address )
+    endif()
+endif()
+
 # Create the executable inside the project base folder
 add_subdirectory( source )
 

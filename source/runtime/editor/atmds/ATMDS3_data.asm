@@ -36,13 +36,16 @@
 .function ATMDS3_emptyTracks() {
 	.var l = List( 3*4 )
 	.for( var id=0; id < 3*4; id++ ) {
-		.eval l.set( id, e100( $ff ) )
+		.eval l.set( id, e100( 0 ) )
+		.eval l.get( id ).set( 1, $ff )
 	}
 	.return l	}
 .function ATMDS3_emptySectors() {
 	.var l = List( $60 )
 	.for( var id=0; id < $60; id++ ) {
 		.eval l.set( id, e100( $fe ) )
+		.eval l.get( id ).set( 0, $8f )
+		.eval l.get( id ).set( 2, $ff )
 	}
 	.return l	}
 

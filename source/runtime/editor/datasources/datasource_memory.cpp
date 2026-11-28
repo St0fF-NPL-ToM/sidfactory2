@@ -21,7 +21,7 @@ namespace Editor
 
 	DataSourceMemory::~DataSourceMemory()
 	{
-		delete m_Data;
+		delete[] m_Data;
 	}
 
 	//------------------------------------------------------------------------------------------------------------------
