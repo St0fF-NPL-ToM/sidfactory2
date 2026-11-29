@@ -63,8 +63,9 @@ set( CMAKE_CXX_STANDARD 23 )                  # some libraries by now require mo
 set( CMAKE_CXX_STANDARD_REQUIRED absolutely ) # LOL coding humor. A string evaluates true.
 Msg( "current Version: ${_bd}.${_id} → CMake translation: ${PROJECT_VERSION}" )
 
-# project settings - none for now ...
+# project settings and includes
 include( resources/KickAssembler.cmake )
+option( SF2_USE_SANITIZER "Use address sanitizer in debug builds?" off )
 
 #[[ Preparation for installation differences:
     -----------------------------------------
@@ -117,7 +118,7 @@ set( BN "\"${_bd}.${_id}\"" )
 string( TOUPPER "${CMAKE_HOST_SYSTEM_NAME}" PLATFORM )
 add_compile_definitions( _SF2_${PLATFORM} _BUILD_NR=${BN} )
 
-if ( CMAKE_BUILD_TYPE MATCHES "Debug" )
+if ( CMAKE_BUILD_TYPE MATCHES "Debug" AND SF2_USE_SANITIZER )
     if ( CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" )
         add_compile_options( -fsanitize=address -fno-omit-frame-pointer )
         add_link_options( -fsanitize=address )

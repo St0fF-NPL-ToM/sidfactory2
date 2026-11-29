@@ -80,7 +80,7 @@ namespace Editor
 
 			// Begin the "conversion" by preparing the driver
 			const path driver_path = m_Platform->Storage_GetDriversHomePath();
-			const path driver_path_and_filename = driver_path / "AcidTracker 3.2-26.prg";
+			const path driver_path_and_filename = driver_path / "AcidPlayer-3.2.26.prg";
 			cout << "\nATMDS-3.2-CONVERT:\n\n- load default driver: " << driver_path_and_filename.string();
 
 			void* data = nullptr;

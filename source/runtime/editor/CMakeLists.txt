@@ -48,7 +48,7 @@ set( HEADERS
     components/component_tracks.h
 
     converters/converterbase.h
-#    converters/atmds/converter_atmds.h
+    converters/atmds/converter_atmds.h
     converters/cc/converter_cc.h
     converters/cc/source_ct.h
     converters/gt/converter_gt.h
@@ -187,7 +187,7 @@ set( SOURCES
     components/component_tracks.cpp
 
     converters/converterbase.cpp
-#    converters/atmds/converter_atmds.cpp
+    converters/atmds/converter_atmds.cpp
     converters/cc/converter_cc.cpp
     converters/cc/source_ct.cpp
     converters/gt/converter_gt.cpp

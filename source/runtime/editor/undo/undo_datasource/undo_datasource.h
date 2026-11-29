@@ -6,29 +6,22 @@ namespace Editor
 {
 	class UndoDataSource
 	{
-	public:
-		void SetCPUMemoryData(unsigned char* inData)
+	  public:
+		~UndoDataSource()
 		{
-			m_CPUMemoryData = inData;
+			if ( m_CPUMemoryData ) delete[] m_CPUMemoryData;
 		}
+		void				 SetCPUMemoryData( unsigned char* inData ) { m_CPUMemoryData = inData; }
 
-		const unsigned char* GetCPUMemoryData() const
-		{
-			return m_CPUMemoryData;
-		}
+		const unsigned char* GetCPUMemoryData() const { return m_CPUMemoryData; }
 
-		void SetAuxilaryDataTableText(const AuxilaryDataTableText& inSource)
-		{
-			m_AuxilaryDataTableTextData = inSource;
-		}
+		void				 SetAuxilaryDataTableText( const AuxilaryDataTableText& inSource )
+		{ m_AuxilaryDataTableTextData = inSource; }
 
-		const AuxilaryDataTableText& GetAuxilaryDataTableText() const
-		{
-			return m_AuxilaryDataTableTextData;
-		}
+		const AuxilaryDataTableText& GetAuxilaryDataTableText() const { return m_AuxilaryDataTableTextData; }
 
-	private:
-		unsigned char* m_CPUMemoryData;
+	  private:
+		unsigned char*		  m_CPUMemoryData{};
 		AuxilaryDataTableText m_AuxilaryDataTableTextData;
 	};
-}
+} // namespace Editor

@@ -78,11 +78,11 @@ SF2_driverCalls( pinit, pplay )
     DriverTable( Generic_Table,     MSP,        "Multi",                0,  RowMajor,       0,                      $ff, $ff, $ff, speed_table, 1, 4, 4 ),
     DriverTable( Generic_Table,     SONG,       "sOng",                 32, RowMajor,       0,                      $ff, $ff, $ff, tunedats, 8, 4, 4 ),
     DriverTable( Instrument_Table,  INSTRUMENT, "Instruments",          32, ColumnMajor,    LayoutAddVertically,    $ff, $ff, $ff, adtb, 11, 32, 8 ),
-    DriverTable( Generic_Table,     WAVE,       "Wave",                 0,  RowMajor,       0,                      $ff, $ff, $ff, wave, 2, 256, 12 ),
-    DriverTable( Generic_Table,     PULSE,      "Pulse",                0,  RowMajor,       0,                      $ff, $ff, $ff, ptb1, 2, 256, 12 ),
-    DriverTable( Generic_Table,     FILTER,     "Filter",               0,  RowMajor,       0,                      $ff, $ff, $ff, ftb1, 2, 256, 12 ),
-    DriverTable( Generic_Table,     GLIDE,      "Glide",                0,  RowMajor,       0,                      $ff, $ff, $ff, gldtbl, 2, 32, 12 ),
-    DriverTable( Generic_Table,     TRACK_CMD,  "TrackCmds",            0,  ColumnMajor,    0,                      $ff, $ff, $ff, code_end, 2, 32, 12 ),
+    DriverTable( Generic_Table,     WAVE,       "Wave",                 0,  ColumnMajor,    0,                      $ff, $ff, $ff, wave, 2, 256, 13 ),
+    DriverTable( Generic_Table,     PULSE,      "Pulse",                0,  ColumnMajor,    0,                      $ff, $ff, $ff, ptb1, 2, 256, 13 ),
+    DriverTable( Generic_Table,     FILTER,     "Filter",               0,  ColumnMajor,    0,                      $ff, $ff, $ff, ftb1, 2, 256, 13 ),
+    DriverTable( Generic_Table,     GLIDE,      "Glide",                0,  ColumnMajor,    0,                      $ff, $ff, $ff, gldtbl, 2, 32, 13 ),
+    DriverTable( Generic_Table,     TRACK_CMD,  "TrackCmds",            0,  ColumnMajor,    0,                      $ff, $ff, $ff, code_end, 2, 32, 13 ),
     DriverTable( Command_Table,     SECTOR_CMD, "Sequence Commands",    16, ColumnMajor,    LayoutAddVertically,    $ff, $ff, $ff, code_end+64, 8, 64, 4 )
 )
 // TableID, InstrumentDataPointerPosition, PointerAndValue, InstrumentDataConditionalValuePosition,
