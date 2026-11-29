@@ -35,7 +35,9 @@ As a "small first goal" supporting ATMDS 3.2 Tunes loading and playback was sele
 
 ## Existing abstraction layer structure
 
-SIDFactoryII achieves its freedom of drivers by a certain abstraction structure.
+SIDFactoryII achieves its freedom of drivers by a certain abstraction structure.  It consists of header entries prepending the actual driver .PRG file, and a socalled `DriverArchitectureSidFactory2` class.
+
+Looking deeper inside, SF2 reveals no abstraction layer for music transport information.  This simply means: all drivers use the exact same Orderlist / Sequence in-memory-description with exactly the same musical semantics.
 
 ### Music information abstraction layer
 
@@ -57,7 +59,7 @@ This sounds too easy to be "the whole picture" ;)
 `OrderLists` and `Sequences` are each optimized and not really "open for expansion".
 
 - OrderLists really only show order and transposition of sequences
-- Sequences carry the complete set of state changing commands
+- Sequences carry the complete set of state changing commands / music semantics
 
 Other trackers / drivers on the C64 for example allow commands in OrderLists, but provide less commands inside Sequences, or even a completely different command model to begin with.
 
@@ -67,9 +69,9 @@ The instrument abstraction layer is already "partially open".
 
 SF2 requires an instrument list and a description for it.  This instrument list allows to connect to other tables via it's columns and special markers.  Also there is support for bitfields in the instrument description.
 
-The other tables are simply described by their memory layout.  They all require only one "LOOP" sentinel in their first column to denote a table loop / end of effect.
+The other tables are simply described by their memory layout.  They all require only one "LOOP" sentinel and which column to find it in to denote a table loop / end of effect.
 
-So - in case "the driver to support" only uses this simple approach on tables, it is already sufficient.
+So - in case "the driver to support" only uses this very simple approach on tables, it is already sufficient.
 
 ---
 
@@ -115,12 +117,13 @@ So - obviously we have `values` that are restricted by their respective `ranges`
 - `SentinelType::Start` - this is special: SF2 does not yet support "switching to another song"
 - `SentinelType::Legato` - this is the "tie note" sentinel
 - `SentinelType::Gate` - this is the "+++" sentinel of SF2.  Other trackers use "flipping pauses", thus may have more than one Sentinel of this type
-- `SentinelType::Mark` - exactly ... a not further specifyable special sentinel (like "xxx" in ATMDS)
+- `SentinelType::Mark` - exactly ... a not further specifyable special sentinel (like "o-o" in ATMDS)
 - `SentinelType::Mark1`, `SentinelType::Mark2`, `SentinelType::Mark3` - in case a driver even needs more …
 
 There need to be rules.  Some of them are already implicitly implemented:
 
-- STOP | LOOP | START | LEGATO are reserved for the parameter item, as they all make the row a transparent event which consumes "no time"
+- STOP | LOOP | START are reserved for the parameter item, as they all make the row a transparent event which consumes "no time"
+- EMPTY must be defined for all fields without a default value, and explicitly for parameter and payload.
 - GATE has the SF2 special note-row semantic, thus only allowed as payload
 - EMPTY and all MARKS are free to be used everywhere - only SF2 may not know how to edit those ...
 
@@ -201,3 +204,13 @@ The instrument's pulse pointer may have any uint8_t value. 2 Values are special:
 - 0xff: continuous  - continue previously running effect, e.g. skip init/turn-off
 
 ATMDS3 does not have an "instrument engine enabler bit mask".  Instead it uses sentinel values for this decision.
+
+---
+
+So what we actually got is a partial abstraction on how Laxity/JCH built up their driver's functionalities.
+
+This doesn't really describe "Instruments", nor "Effekts".  It describes, how these tables interact using those principles installed, but does not leave any room for further different principles.
+
+Anyhow, to achieve a goal, steps must be taken.  SIDFactoryII is not what I believe a Cross-Tracker should look alike, as it's nothing more than "all information on a bigger screen" compared to the vanilla C64 Editors.
+
+My goal is to show this specific editor can be made to accept completely other drivers.
