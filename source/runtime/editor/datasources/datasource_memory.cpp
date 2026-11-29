@@ -7,27 +7,23 @@ namespace Editor
 {
 	DataSourceMemory::DataSourceMemory()
 		: IDataSource()
-	{
+	{}
 
-	}
-
-	DataSourceMemory::DataSourceMemory(int inBlockSize)
+	DataSourceMemory::DataSourceMemory( int inBlockSize )
 		: IDataSource()
-		, m_DataSize(inBlockSize)
+		, m_DataSize( inBlockSize )
 	{
-		m_Data = new unsigned char[m_DataSize];
-		memset(m_Data, 0, m_DataSize);
+		m_Data = new unsigned char[ m_DataSize ];
+		memset( m_Data, 0, m_DataSize );
 	}
 
 	DataSourceMemory::~DataSourceMemory()
 	{
-		delete[] m_Data;
+		if ( m_DataSize && m_Data ) delete[] m_Data;
 	}
 
 	//------------------------------------------------------------------------------------------------------------------
 
 	const int DataSourceMemory::GetSize() const
-	{
-		return m_DataSize;
-	}
-}
+	{ return m_DataSize; }
+} // namespace Editor
