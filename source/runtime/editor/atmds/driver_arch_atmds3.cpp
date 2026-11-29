@@ -224,7 +224,7 @@ namespace Editor
 		for ( int i{}; i < inData.GetLength(); ++i ) {
 			// Build an ATMDS3-Sector row from a SF2 editor row description
 			const auto is = inData.GetSentinel( i, Semantic::Parameter );
-			if ( is == SentinelType::Stop ) *( tgt++ ) = 0xff;
+			if ( SentinelType::Stop == is ) *( tgt++ ) = 0xff;
 			else {
 				// → find out duration of this row
 				const auto evt = inData.GetSentinel( i, Semantic::Payload );

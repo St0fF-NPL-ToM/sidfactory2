@@ -1,7 +1,5 @@
 #include "datasource_memory.h"
-#include "runtime/emulation/cpumemory.h"
 #include <cstring>
-#include "foundation/base/assert.h"
 
 namespace Editor
 {
@@ -19,7 +17,7 @@ namespace Editor
 
 	DataSourceMemory::~DataSourceMemory()
 	{
-		if ( m_DataSize && m_Data ) delete[] m_Data;
+		delete[] m_Data;
 	}
 
 	//------------------------------------------------------------------------------------------------------------------

@@ -5,7 +5,6 @@
 #include "runtime/editor/driver/driver_info.h"
 #include "runtime/editor/driver/driver_state.h"
 #include "runtime/editor/interfaces/ievent_definition.h"
-#include "runtime/editor/global_constants.h"
 #include "runtime/emulation/cpumemory.h"
 
 namespace Emulation
@@ -193,9 +192,6 @@ namespace Editor
 		{ return m_EventDef.GetSentinelText( t, s ); };
 
 		const SentinelDef&		  GetAllSentinels( Semantic s ) const noexcept { return d( s ).m_Sentinels; }
-		// this could become necessary for other drivers, where packing a sequence takes further
-		// details of the music data set as a whole into account.
-		const Editor::DriverInfo& GetDriverInfo() const noexcept { return m_DriverInfo; }
 
 	  protected:
 		void Clear()
@@ -220,6 +216,13 @@ namespace Editor
 			} // clang-format on
 		}
 
+	  public:
+		const Editor::DriverInfo& m_DriverInfo;
+		const IEventDefinition&	  m_EventDef;
+
+	  protected:
+		const Editor::DriverState& m_DriverState;
+
 		unsigned				   m_Length{};
 		Event*					   m_Events;
 
@@ -231,11 +234,5 @@ namespace Editor
 		uint8_t					   m_LastCommandSet;
 
 		bool					   m_PackingErrorState{ false };
-
-		const Editor::DriverInfo&  m_DriverInfo;
-		const Editor::DriverState& m_DriverState;
-
-	  public:
-		const IEventDefinition& m_EventDef;
 	};
 } // namespace Editor

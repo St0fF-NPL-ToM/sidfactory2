@@ -1,7 +1,7 @@
 
 # SIDFactoryII "open driver interface"
 
-*By: Stefan < St0fF / NPL ^ ToM > Kaps*
+... *By: Stefan < St0fF / NPL ^ ToM > Kaps* ...
 
 <!-- TOC -->
 

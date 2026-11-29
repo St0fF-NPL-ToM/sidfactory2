@@ -5,7 +5,7 @@
 #include "foundation/input/keyboard.h"
 #include "foundation/platform/iplatform.h"
 #include "foundation/sound/audiostream.h"
-#include "libraries/ghc/fs_std.h"
+#include "libraries/ghc/fs_std.h" // IWYU pragma: keep
 #include "runtime/editor/auxilarydata/auxilary_data_collection.h"
 #include "runtime/editor/auxilarydata/auxilary_data_hardware_preferences.h"
 #include "runtime/editor/auxilarydata/auxilary_data_songs.h"
@@ -33,7 +33,7 @@
 #include "runtime/emulation/cpumemory.h"
 #include "runtime/emulation/cpumos6510.h"
 #include "runtime/emulation/sid/sidproxy.h"
-#include "runtime/environmentdefines.h"
+#include "runtime/environmentdefines.h" // IWYU pragma: keep
 #include "runtime/execution/executionhandler.h"
 #include "runtime/execution/flightrecorder.h"
 #include "utils/c64file.h"

@@ -112,7 +112,8 @@ namespace Editor
 		}
 		SentinelDef() = default;
 		SentinelDef( const SentinelDef& o ) { *this = o; }
-		SentinelDef& operator=( const SentinelDef& o ) { return memcpy( this, &o, sizeof( SentinelDef ) ), *this; }
+		SentinelDef& operator=( const SentinelDef& o )
+		{ return memcpy( ( void* ) this, &o, sizeof( SentinelDef ) ), *this; }
 	};
 
 	struct FieldDefinition
@@ -128,7 +129,7 @@ namespace Editor
 				return m_Sentinels.m_Values[ esp ];
 			else // explanation: in case there's no "empty" sentinel, the default will be used
 				// and in case the default is unset, we'll fall back to the offset value.
-				return m_Value.m_Default != INT16_MIN ? m_Value.m_Default : m_Value.m_Offset;
+				return m_Value.m_Default != INT16_MIN ? static_cast< uint8_t >( m_Value.m_Default ) : m_Value.m_Offset;
 		}
 		FieldDefinition()						  = default;
 		FieldDefinition( const FieldDefinition& ) = default;

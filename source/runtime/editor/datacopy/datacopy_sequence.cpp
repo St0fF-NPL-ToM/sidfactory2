@@ -1,5 +1,6 @@
 #include "datacopy_sequence.h"
 #include "foundation/base/assert.h"
+#include "runtime/editor/global_constants.h"
 
 namespace Editor
 {
