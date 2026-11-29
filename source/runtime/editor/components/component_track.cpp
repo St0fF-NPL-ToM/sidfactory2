@@ -29,7 +29,6 @@
 #include <string>
 #include "foundation/base/assert.h"
 #include "utils/logging.h"
-#include "SDL_keycode.h"
 
 using namespace Foundation;
 using namespace Utility;
@@ -458,6 +457,8 @@ namespace Editor
 				while ( current_event < bottom_event ) {
 					if ( sequence_index == 0 ) {
 						if ( m_DataSourceOrderList->IsEndIndex( orderlist_index ) ) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wswitch"
 							switch ( m_DataSourceOrderList->GetSentinel( orderlist_index, Semantic::Parameter ) ) {
 								case SentinelType::Loop:
 									m_TextField->Print( m_Position.m_X, current_y, color_orderlist_end_loop,
@@ -470,6 +471,7 @@ namespace Editor
 																								Semantic::Parameter ) );
 									break;
 							}
+#pragma clang diagnostic pop
 						} else {
 							if ( m_HasControl && m_TakingOrderListInput
 								 && orderlist_index == m_EventPosDetails.OrderListIndex() )
@@ -733,7 +735,7 @@ namespace Editor
 		if ( m_EventPos < m_MaxEventPos ) {
 			EventPosDetails event_pos_details = GetEventPosDetails( m_EventPos );
 			if ( event_pos_details.OrderListIndex() >= 0 ) {
-				FOUNDATION_ASSERT( event_pos_details.OrderListIndex() < 0x100 );
+				FOUNDATION_ASSERT( event_pos_details.OrderListIndex() < MAX_ORDER_EVENTS );
 
 				m_DataSourceOrderList->SetLoopIndex(
 					static_cast< unsigned char >( event_pos_details.OrderListIndex() ) );
@@ -1058,9 +1060,14 @@ namespace Editor
 						: ComponentTrack::ms_NotesFlat[ note ];
 
 				m_TextField->Print( note_pos, value, note_string + std::to_string( octave ) );
-			} else if ( auto txt = inSequence->GetSentinelText( val, Semantic::Payload ) ) {
-				m_TextField->Print( note_pos, val == SentinelType::Empty ? empty : gate_on, txt );
-			} else m_TextField->Print( note_pos, inColors.m_ErrorState, "???" );
+			} else {
+				auto txt = inSequence->GetSentinelText( val, Semantic::Payload );
+				m_TextField->Print( note_pos,
+									txt.empty()					 ? inColors.m_ErrorState
+									: val == SentinelType::Empty ? empty
+																 : gate_on,
+									txt.empty() ? "???" : txt );
+			}
 		}
 	}
 

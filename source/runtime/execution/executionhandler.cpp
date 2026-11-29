@@ -1,6 +1,5 @@
 #include "executionhandler.h"
 
-#include "libraries/residfp/siddefs-fp.h"
 #include "runtime/emulation/cpuframecapture.h"
 #include "runtime/emulation/cpumos6510.h"
 #include "runtime/emulation/sid/sidproxy.h"
@@ -9,19 +8,13 @@
 #include "runtime/execution/flightrecorder.h"
 
 #include "foundation/base/assert.h"
-#include "foundation/platform/imutex.h"
 #include "foundation/platform/iplatform.h"
 #include "runtime/emulation/asid/asid.h"
 #include "runtime/emulation/usbsid/usbsidpico.h"
-#include "libraries/rtmidi/RtMidi.h"
 
 #include "utils/configfile.h"
 #include "utils/logging.h"
 #include "utils/global.h"
-
-#include <array>
-#include <algorithm>
-#include <iostream>
 
 
 using namespace Foundation;

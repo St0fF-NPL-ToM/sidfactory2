@@ -10,19 +10,13 @@
 namespace Editor
 {
 	SF2_OrderEvent::SF2_OrderEvent()
-	{
-		m_Param.m_Value					  = { -0x20, 0x1f, 0xa0 };
-		m_Param.m_Sentinels.m_Count		  = 3;
-		m_Param.m_Sentinels.m_Types[ 0 ]  = SentinelType::Empty;
-		m_Param.m_Sentinels.m_Values[ 0 ] = 0x7f;
-		m_Param.m_Sentinels.m_Types[ 1 ]  = SentinelType::Loop;
-		m_Param.m_Sentinels.m_Values[ 1 ] = 0xff;
-		m_Param.m_Sentinels.m_Types[ 2 ]  = SentinelType::Stop;
-		m_Param.m_Sentinels.m_Values[ 2 ] = 0xfe;
-		m_Payload.m_Value				  = { 0, 127, 0 };
-		using T							  = std::pair< const unsigned char, std::string >;
-		m_SentinelDisplayFormat			  = { T{ 0x7f, "...." }, T{ 0xfe, "stop" }, T{ 0xff, "loop" } };
-	};
+		: IEventDefinition( { { -0x20, 0x1f, 0xa0 },
+							  { { SentinelType::Empty, 0x7f, "  " },
+								{ SentinelType::Loop, 0xff, "loop" },
+								{ SentinelType::Stop, 0xfe, "stop" } } },
+							{ {}, {} },				// no commands used at all
+							{ { 0, 127, 0 }, {} } ) // 128 OrderLists possible.
+	{}
 
 	EventsPackResult SF2_OrderEvent::Pack( const IDataSourceEvents& inData, uint8_t* m_InternalBuffer ) const noexcept
 	{
@@ -165,7 +159,8 @@ namespace Editor
 		return { m_PackedSize, m_Length };
 	}
 
-	EventsPackedRowPos SF2_OrderEvent::GetNextIndexPackedPosition( int inIndex, uint8_t* m_Data, uint16_t m_PackedSize ) const noexcept
+	EventsPackedRowPos
+	SF2_OrderEvent::GetNextIndexPackedPosition( int inIndex, uint8_t* m_Data, uint16_t m_PackedSize ) const noexcept
 	{
 		int			  count		= 0;
 		unsigned char transpose = 0;
@@ -196,28 +191,14 @@ namespace Editor
 
 
 	SF2_SequenceEvent::SF2_SequenceEvent()
-	{
-		m_Param.m_Value						= { 0x00, 0x1f, 0xa0 };
-		m_Param.m_Sentinels.m_Count			= 2;
-		m_Param.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty;
-		m_Param.m_Sentinels.m_Values[ 0 ]	= 0x80;
-		m_Param.m_Sentinels.m_Types[ 1 ]	= SentinelType::Legato;
-		m_Param.m_Sentinels.m_Values[ 1 ]	= 0x90;
-		m_Command.m_Value					= { 0x00, 0x3f, 0xc0 };
-		m_Command.m_Sentinels.m_Count		= 1;
-		m_Command.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty;
-		m_Command.m_Sentinels.m_Values[ 0 ] = 0x80;
-		m_Payload.m_Value					= { 0x00, 0x5f, 0x01 };
-		m_Payload.m_Sentinels.m_Count		= 3;
-		m_Payload.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty; // no operation type
-		m_Payload.m_Sentinels.m_Values[ 0 ] = 0x00;
-		m_Payload.m_Sentinels.m_Types[ 1 ]	= SentinelType::Gate; // displayed as: "+++"
-		m_Payload.m_Sentinels.m_Values[ 1 ] = 0x7e;
-		m_Payload.m_Sentinels.m_Types[ 2 ]	= SentinelType::Stop;
-		m_Payload.m_Sentinels.m_Values[ 2 ] = 0x7f;
-		using T								= std::pair< const unsigned char, std::string >;
-		m_SentinelDisplayFormat				= { T{ 0x00, "---" }, T{ 0x7e, "+++" }, T{ 0x80, "--" }, T{ 0x90, "**" } };
-	}
+		: IEventDefinition(
+			  { { 0x00, 0x1f, 0xa0 }, { { SentinelType::Empty, 0x80, "  " }, { SentinelType::Legato, 0x90, "**" } } },
+			  { { 0x00, 0x3f, 0xc0 }, { { SentinelType::Empty, 0x80, "  " } } },
+			  { { 0x00, 0x5f, 0x01 },
+				{ { SentinelType::Empty, 0x00, "---" },
+				  { SentinelType::Gate, 0x7e, "+++" },
+				  { SentinelType::Stop, 0x7f, "   " } } } )
+	{}
 	//------------------------------------------------------------------------------------------------------------------
 	// Data format
 	//
@@ -401,8 +382,9 @@ namespace Editor
 		return true;
 	}
 
-	EventsPackedRowPos
-	SF2_SequenceEvent::GetNextIndexPackedPosition( int inEventPosition, uint8_t* m_Data, uint16_t m_PackedSize ) const noexcept
+	EventsPackedRowPos SF2_SequenceEvent::GetNextIndexPackedPosition( int	   inEventPosition,
+																	  uint8_t* m_Data,
+																	  uint16_t m_PackedSize ) const noexcept
 	{
 		int			  event_position	 = 0;
 		int			  index				 = 0;

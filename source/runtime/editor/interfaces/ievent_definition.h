@@ -6,8 +6,6 @@
  */
 
 #include <cstring>
-#include <map>
-#include <string>
 #include <memory>
 #include <cstdint>
 
@@ -67,7 +65,7 @@ namespace Editor
 	struct ValueContext
 	{
 		// a value has its range and possibly a storage offset and maybe a default value (if not the offset)
-		int16_t m_Minimum{}, m_Maximum{}, m_Offset{}, m_Default{ INT16_MIN };
+		int16_t m_Minimum, m_Maximum, m_Offset, m_Default{ INT16_MIN };
 
 		// values are actually in use: m_Minimum < m_Maximum.
 		bool	valid( uint16_t value ) const noexcept
@@ -75,22 +73,26 @@ namespace Editor
 			if ( m_Minimum >= m_Maximum ) return true; // on unused fields any value is valid.
 			return ( m_Minimum + m_Offset <= value && m_Maximum + m_Offset >= value );
 		}
-		ValueContext()						= default;
-		ValueContext( const ValueContext& ) = default;
-		ValueContext( int16_t a, int16_t b, int16_t c )
-			: m_Minimum( a )
-			, m_Maximum( b )
-			, m_Offset( c )
-		{}
-		ValueContext( int16_t a, int16_t b, int16_t c, int16_t d )
-			: ValueContext( a, b, c )
-		{ m_Default = d; }
+		ValueContext( std::initializer_list< int16_t >&& x )
+		{
+			auto z = x.begin();
+			auto y = [ & ]( int16_t d = {} )
+			{
+				if ( z != x.end() ) return *z++;
+				else return d;
+			};
+			m_Minimum = y();
+			m_Maximum = y();
+			m_Offset  = y();
+			m_Default = y( INT16_MIN );
+		}
 	};
 
 	struct SentinelDef
 	{
 		uint8_t		 m_Count{}, m_Values[ 7 ]{};
 		SentinelType m_Reserved{}, m_Types[ 7 ]{};
+		const char*	 m_Text[ 7 ];
 
 		// let definition check if value is a sentinel
 		SentinelType Which( uint8_t value ) const noexcept
@@ -110,10 +112,22 @@ namespace Editor
 			if ( auto sp = SentinelPos( sen ); sp != -1 ) return m_Values[ sp ];
 			return 0u;
 		}
-		SentinelDef() = default;
 		SentinelDef( const SentinelDef& o ) { *this = o; }
 		SentinelDef& operator=( const SentinelDef& o )
 		{ return memcpy( ( void* ) this, &o, sizeof( SentinelDef ) ), *this; }
+
+		// creation simplifier
+		using SemanticSentinelInit = std::tuple< SentinelType, uint8_t, const char* >;
+		using SemanticSentinels	   = std::initializer_list< SemanticSentinelInit >;
+		SentinelDef( SemanticSentinels&& list )
+		{
+			for ( auto it: list ) {
+				m_Types[ m_Count ]	= std::get< 0 >( it );
+				m_Values[ m_Count ] = std::get< 1 >( it );
+				m_Text[ m_Count ]	= std::get< 2 >( it );
+				++m_Count;
+			}
+		}
 	};
 
 	struct FieldDefinition
@@ -131,8 +145,19 @@ namespace Editor
 				// and in case the default is unset, we'll fall back to the offset value.
 				return m_Value.m_Default != INT16_MIN ? static_cast< uint8_t >( m_Value.m_Default ) : m_Value.m_Offset;
 		}
-		FieldDefinition()						  = default;
-		FieldDefinition( const FieldDefinition& ) = default;
+		const char* GetSentinelText( SentinelType t ) const noexcept
+		{
+			const auto sp = m_Sentinels.SentinelPos( t );
+			if ( sp == -1 ) return nullptr;
+			return m_Sentinels.m_Text[ sp ];
+		}
+
+		// creation simplifier
+		using SemanticInit = std::pair< std::initializer_list< int16_t >, SentinelDef::SemanticSentinels >;
+		FieldDefinition( SemanticInit x )
+			: m_Value( std::move( x.first ) )
+			, m_Sentinels( std::move( x.second ) )
+		{}
 	};
 
 	struct IDataSourceEvents;
@@ -141,10 +166,15 @@ namespace Editor
 
 	struct IEventDefinition
 	{
-		FieldDefinition					 m_Param; // basic value context and sentinels accepted by the parameter
-		FieldDefinition					 m_Command;
-		FieldDefinition					 m_Payload;
-		std::map< uint8_t, std::string > m_SentinelDisplayFormat;
+		FieldDefinition m_Param; // basic value context and sentinels accepted by the parameter
+		FieldDefinition m_Command;
+		FieldDefinition m_Payload;
+		IEventDefinition( FieldDefinition::SemanticInit&& param, FieldDefinition::SemanticInit&& command,
+						  FieldDefinition::SemanticInit&& payload )
+			: m_Param( param )
+			, m_Command( command )
+			, m_Payload( payload )
+		{}
 
 		virtual EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept = 0;
 		virtual EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept	   = 0;
@@ -210,11 +240,11 @@ namespace Editor
 			}
 			return false;
 		}
-		const char* GetSentinelText( SentinelType t, Semantic s ) const noexcept
+		const char * GetSentinelText( SentinelType t, Semantic s ) const noexcept
 		{
-			const auto sv = field( s ).m_Sentinels.GetSentinel( t );
-			if ( !m_SentinelDisplayFormat.contains( sv ) ) return "";
-			else return m_SentinelDisplayFormat.at( sv ).c_str();
+			const auto st = field( s ).GetSentinelText( t );
+			if ( st == nullptr ) return s == Semantic::Payload ? "   " : "  ";
+			else return st;
 		}
 		uint8_t GetMinimum( Semantic s ) const noexcept { return field( s ).m_Value.m_Minimum; }
 		uint8_t GetMaximum( Semantic s ) const noexcept { return field( s ).m_Value.m_Maximum; }

@@ -187,11 +187,11 @@ namespace Editor
 		uint8_t		GetData( int index ) const noexcept { return m_Data[ index ]; }
 		int			GetDataSize() const noexcept { return m_DataSize; }
 
-		// Query a Sentinel for its Output Text (returns nullptr if undefined)
-		const char* GetSentinelText( SentinelType t, Semantic s ) const noexcept
-		{ return m_EventDef.GetSentinelText( t, s ); };
+		// Query a Sentinel for its Output Text
+		std::string GetSentinelText( SentinelType t, Semantic s ) const noexcept
+		{ return { m_EventDef.GetSentinelText( t, s ) }; }
 
-		const SentinelDef&		  GetAllSentinels( Semantic s ) const noexcept { return d( s ).m_Sentinels; }
+		const SentinelDef& GetAllSentinels( Semantic s ) const noexcept { return d( s ).m_Sentinels; }
 
 	  protected:
 		void Clear()

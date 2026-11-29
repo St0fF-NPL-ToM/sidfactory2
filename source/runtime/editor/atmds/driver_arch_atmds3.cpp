@@ -6,6 +6,7 @@
 #include "foundation/base/assert.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace Editor
@@ -13,27 +14,14 @@ namespace Editor
 #define SN SentinelType::NoSentinel
 
 	ATMDS3TrackEvents::ATMDS3TrackEvents()
-		: IEventDefinition()
-	{
-		m_Param.m_Value						= { -0x20, 0x1f, 0xa0, 0x00 };
-		m_Param.m_Sentinels.m_Count			= 4;
-		m_Param.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty;
-		m_Param.m_Sentinels.m_Types[ 1 ]	= SentinelType::Loop;
-		m_Param.m_Sentinels.m_Types[ 2 ]	= SentinelType::Stop;
-		m_Param.m_Sentinels.m_Types[ 3 ]	= SentinelType::Start;
-		m_Param.m_Sentinels.m_Values[ 0 ]	= 0x00;
-		m_Param.m_Sentinels.m_Values[ 1 ]	= 0xfe;
-		m_Param.m_Sentinels.m_Values[ 2 ]	= 0xff;
-		m_Param.m_Sentinels.m_Values[ 3 ]	= 0xf0;
-		m_Command.m_Value					= { 0, 0x3f, 0, 0x7f };
-		m_Command.m_Sentinels.m_Count		= 1;
-		m_Command.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty;
-		m_Command.m_Sentinels.m_Values[ 0 ] = 0x7f;
-		m_Payload.m_Value					= { 0x00, 0x5f, 0x00, 0x00 };
-		m_Payload.m_Sentinels.m_Count		= 0;
-		using T								= std::pair< const unsigned char, std::string >;
-		m_SentinelDisplayFormat = { T{ 0x7f, "...." }, T{ 0xfe, "loop" }, T{ 0xff, "stop" }, T{ 0xf0, "SNGx" } };
-	}
+		: IEventDefinition( { { -0x20, 0x1f, 0xa0, 0x00 },
+							  { { SentinelType::Empty, 0x00, "  " },
+								{ SentinelType::Loop, 0xfe, "loop" },
+								{ SentinelType::Stop, 0xff, "stop" },
+								{ SentinelType::Start, 0xf0, "song" } } },
+							{ { 0, 0x3f, 0, 0x7f }, { { SentinelType::Empty, 0x7f, "--" } } },
+							{ { 0x00, 0x5f, 0x00, 0x00 }, {} } )
+	{}
 
 	uint8_t ATMDS3TrackEvents::GetTrackCommandIndex( uint8_t volume, uint8_t speed ) const noexcept
 	{
@@ -181,31 +169,16 @@ namespace Editor
 
 
 	ATMDS3SectorEvents::ATMDS3SectorEvents()
-		: IEventDefinition()
-	{
-		m_Param.m_Value						= { 0, 0x1f, 0xc0 };
-		m_Param.m_Sentinels.m_Count			= 3;
-		m_Param.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty;
-		m_Param.m_Sentinels.m_Types[ 1 ]	= SentinelType::Legato;
-		m_Param.m_Sentinels.m_Types[ 2 ]	= SentinelType::Stop;
-		m_Param.m_Sentinels.m_Values[ 0 ]	= 0x80;
-		m_Param.m_Sentinels.m_Values[ 1 ]	= 0xfb;
-		m_Param.m_Sentinels.m_Values[ 2 ]	= 0xff;
-		m_Command.m_Value					= { 0, 0x3f, 0 };
-		m_Command.m_Sentinels.m_Count		= 1;
-		m_Command.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty;
-		m_Command.m_Sentinels.m_Values[ 0 ] = 0xfe;
-		m_Payload.m_Value					= { 0, 0x5f, 0 };
-		m_Payload.m_Sentinels.m_Count		= 3;
-		m_Payload.m_Sentinels.m_Types[ 0 ]	= SentinelType::Empty;
-		m_Payload.m_Sentinels.m_Types[ 1 ]	= SentinelType::Gate;
-		m_Payload.m_Sentinels.m_Types[ 2 ]	= SentinelType::Mark; // st0ff command
-		m_Payload.m_Sentinels.m_Values[ 0 ] = 0xfe;
-		m_Payload.m_Sentinels.m_Values[ 1 ] = 0xfd;
-		m_Payload.m_Sentinels.m_Values[ 2 ] = 0xfc; // st0ff command
-		using T								= std::pair< const unsigned char, std::string >;
-		m_SentinelDisplayFormat = { T{ 0x7f, "...." }, T{ 0xfe, "loop" }, T{ 0xff, "stop" }, T{ 0xf0, "SNGx" } };
-	}
+		: IEventDefinition( { { 0x00, 0x1f, 0xc0 },
+							  { { SentinelType::Empty, 0x80, "  " },
+								{ SentinelType::Legato, 0xfb, "**" },
+								{ SentinelType::Stop, 0xff, "  " } } },
+							{ { 0x00, 0x3f, 0x00 }, { { SentinelType::Empty, 0xfe, "  " } } },
+							{ { 0x00, 0x5f, 0x00 },
+							  { { SentinelType::Empty, 0xfe, "---" },
+								{ SentinelType::Gate, 0xfd, "+++" },
+								{ SentinelType::Mark, 0xfc, "ooo" } } } )
+	{}
 
 	uint8_t ATMDS3SectorEvents::GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept
 	{
@@ -359,7 +332,12 @@ namespace Editor
 						cmd = false;
 					}
 					if ( leg && hasNote ) outData.SetSentinel( row, SentinelType::Legato, Semantic::Parameter );
-					for ( int n{}; n <= dur; ++n ) outData.ClearEvent( ++row );
+					for ( int n{}; n <= dur; ++n ) {
+						outData.ClearEvent( ++row );
+						if ( !hasNote
+							 && D == 0xfc ) // "st0ff" is state as well as "empty", "+++" flips global gate state
+							outData.SetSentinel( row, SentinelType::Mark, Semantic::Payload );
+					}
 					hasNote = rowDone = false;
 				}
 			}

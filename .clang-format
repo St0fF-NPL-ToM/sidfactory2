@@ -86,6 +86,8 @@ StatementAttributeLikeMacros:
   - Q_SIGNAL
   - Q_SLOT
 TabWidth: 4
-UseCRLF: false
 UseTab: Always
+AllowShortCaseExpressionOnASingleLine: true
+AllowShortCompoundRequirementOnASingleLine: true
+FixNamespaceComments: true
 ...
