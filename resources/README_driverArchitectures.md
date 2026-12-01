@@ -15,6 +15,7 @@ In this document, I want to summarize a few commons I found in demo and game dri
 - [Oftentimes-observable content](#oftentimes-observable-content)
 - [Observable implementation details](#observable-implementation-details)
 - [Fixing the SID-bug](#fixing-the-sid-bug)
+- [Deeper strategies on driving the chip](#deeper-strategies-on-driving-the-chip)
 
 <!-- /TOC -->
 
@@ -66,3 +67,43 @@ A Strategy I deemed not too bad was taking that basic idea of a "in case it coul
 
 Sadly, I must admit that I do not completely understand other concepts in use, nowadays.
 When "playing around" with SIDbase the other day, I had my problems even with "my standard sounds" …
+
+## Deeper strategies on driving the chip
+
+I personally had a lot of thoughts about internal resource management in a driver.
+
+My latest state of research shows:
+
+- Music Event data needs to be split on 2 levels per oscillator track
+- an additional (2-level) Event Track can be added for the filtering due to options of "tempering the cutoff-frequency" manually
+
+→ the reason for this 2-level - 2-level - split is simply the memory requirements. An upper layer selecting the "sequence" to use (with a possible modification), while these "sequences" describe the 2nd layer.  This packs best on 8bit systems.  With extra RLE-modifiers even better.
+
+Instruments should only contain the really basic setup:
+- ADSR during most of the Instruments play phase
+- Wave Table pointer
+- Hard Restart Configuration
+
+Even a pulse- or a Filter-Pointer associated with the instrument itself doesn't make that much sense.
+
+It does well serve to make filtered / unfiltered instruments, with some kind of filter priority management, it is great.  Still those initialization steps are then hardwired to specific situations (like Note-start) inside the driver, where the "overriding" would merely repeat code paths and overwrite previous results, thus wasting some precious computation time.
+
+On the other hand - with a special "filter-track" coming into play, this would again make sense.
+
+Then a specific "filter FX" pointer would indeed make sense.  In case the filter track was processed, first, the other tracks would omit filter init except for switching themselves into the filter path, when the filter track "plays a note".  As soon, as the filter track is ungated again, the control path would work as before, probably wasting a few cycles.
+
+Pulse-Pointers, a pulse table and such playgrounds, as well as vibrato effects …
+
+… are another kind of option.
+
+To say it with a Musician's words: "vibrato is a way to play an instrument, not a part of it"
+
+So, indeed, Vibrato simply is a delayed LFO modulator for the currently played frequency.
+
+And, let's take a guess about Pulse Width Modulation … oh, well, it's also simply a value modified by an LFO, may it be only single-shot or a ramp - still the same kind of modulator.
+
+And, there's a pretty deep point about this: code size and internal variable space.  If every option is a differently configured LFO, 4 such LFOs would most likely be sufficient inside a whole driver, in case their outputs are simply routed.
+
+This concept is currently "in creation".
+
+---
