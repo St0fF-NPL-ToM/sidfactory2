@@ -759,17 +759,27 @@ namespace Emulation
 
 	bool CPUmos6510::SBX( CPUmos6510::State& ioState, const void* inAddress )
 	{
-		// SBX "actual illegality": (A & X) as minuend
-		unsigned short x	= ( unsigned short ) ( ioState.m_RegA & ioState.m_RegX );
+		/**	Why SBX explicitly?
+		 *	-------------------
+		 *	SBX is the only "illegal" opcode ATMDS3 uses.  It saves about a third of a rasterline,
+		 *	as that code-path is executed per Voice, e.g. thrice per play-call.
+		 *
+		 *	Where txa; sbx #7; bmi voices_done uses 6-7 cycles, it's the absolute optimum.
+		 *	Other ways to switch to the next voice would take at least 2 cycles more and
+		 *	also more bytes for an index table or more code and further cycles.
+		 *
+		 *	SBX: - performs "X := (A & X) - #imm"
+		 *		 - A, Y, V: unaffected
+		 *		 - C, N, Z: according to result
+		 *	It uses the CMP / CPX wiring to perform the subtraction, therefore it is neither affected
+		 *	by the current CarryFlag state, nor does it affect the OverflowFlag. As written: optimal!
+		 */
+		unsigned short x = ( unsigned short ) ( ioState.m_RegA & ioState.m_RegX );
 
-		x -= ( ( unsigned short ) *( ( unsigned char* ) inAddress ) + ( ioState.IsStatusFlagSet( SF_C ) ? 0 : 1 ) );
+		x -= ( ( unsigned short ) *( ( unsigned char* ) inAddress ) );
 
 		if ( ( x & 0xff00 ) != 0 ) ioState.ClearStatusFlag( SF_C );
 		else ioState.SetStatusFlag( SF_C );
-
-		// SBX does not affect the V flag!  V-flag part removed.
-
-		ioState.m_RegX = ( unsigned char ) x;
 
 		if ( ioState.m_RegX == 0 ) ioState.SetStatusFlag( SF_Z );
 		else ioState.ClearStatusFlag( SF_Z );
@@ -777,6 +787,7 @@ namespace Emulation
 		if ( ( ioState.m_RegX & 0x80 ) != 0 ) ioState.SetStatusFlag( SF_N );
 		else ioState.ClearStatusFlag( SF_N );
 
+		ioState.m_RegX = ( unsigned char ) x;
 		return false;
 	}
 
