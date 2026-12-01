@@ -16,4 +16,6 @@ namespace Editor
 	constexpr int	   MAX_ORDER_PACKED_SIZE	= 256;
 	constexpr int	   MAX_SEQUENCE_PACKED_SIZE = 256;
 	constexpr int	   MAX_SEQUENCE_EVENTS		= 1024;
+
+	constexpr int	   MAX_MULTISPEED_CPF		= 8;
 } // namespace Editor

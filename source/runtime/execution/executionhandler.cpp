@@ -16,7 +16,10 @@
 #include "utils/logging.h"
 #include "utils/global.h"
 
+#include "runtime/editor/global_constants.h"
 #include <iostream>
+#include <vector>
+#include <format>
 
 using namespace Foundation;
 using namespace Utility;
@@ -287,6 +290,10 @@ namespace Emulation
 
 		if ( m_USBSID != nullptr ) m_USBSID->SetPAL( inPALMode );
 	}
+
+
+	void ExecutionHandler::SetUpdateRate( const int inCallsPerFrame )
+	{ m_CallsPerFrame = inCallsPerFrame; }
 
 
 	void ExecutionHandler::SetSIDCount( unsigned int inSIDCount )
@@ -772,12 +779,25 @@ namespace Emulation
 			bool error = frameCapture.IsMaxCycleCountReached();
 
 			if ( !error ) {
-				frameCapture.Capture( GetAddressFromActionType( ActionType::Update ), 0 );
-				std::cout << "Update: " << m_CPU->CycleCounterGetCurrent() - last_cycles << " cycles.\n";
-				last_cycles = m_CPU->CycleCounterGetCurrent();
-				error = frameCapture.IsMaxCycleCountReached();
+				// multi-speed calls
+				const auto				   cycle_diff = m_CyclesPerFrame / m_CallsPerFrame;
+				// I believe, we'll have to step the internal cycle-counter to the required
+				// value, then execute the driver's update again - and repeat until done.
+				std::vector< std::string > cyc( Editor::MAX_MULTISPEED_CPF );
+				for ( unsigned i{ 0 }, j = m_CallsPerFrame; j > 0; ++i, --j ) {
+					if ( i ) m_CPU->CycleCounterSetCurrent( last_cycles = i * cycle_diff );
 
-				if ( m_PostUpdateCallback ) m_PostUpdateCallback( m_Memory );
+					frameCapture.Capture( GetAddressFromActionType( ActionType::Update ), 0 );
+					cyc[ i ]	= std::format( "{:d}", m_CPU->CycleCounterGetCurrent() - last_cycles );
+					last_cycles = m_CPU->CycleCounterGetCurrent();
+					error		= frameCapture.IsMaxCycleCountReached();
+
+					if ( m_PostUpdateCallback ) m_PostUpdateCallback( m_Memory );
+				}
+
+				std::cout << "Update: (";
+				for ( unsigned i{}; i < m_CallsPerFrame; ++i ) std::cout << ( i == 0 ? " " : ", " ) << cyc[ i ];
+				std::cout << ") cycles.\n";
 			}
 
 			if ( !error ) {
