@@ -759,16 +759,15 @@ namespace Emulation
 
 	bool CPUmos6510::SBX( CPUmos6510::State& ioState, const void* inAddress )
 	{
+		// SBX "actual illegality": (A & X) as minuend
 		unsigned short x	= ( unsigned short ) ( ioState.m_RegA & ioState.m_RegX );
-		unsigned char  sign = ( x & ( unsigned short ) 0x80 );
 
 		x -= ( ( unsigned short ) *( ( unsigned char* ) inAddress ) + ( ioState.IsStatusFlagSet( SF_C ) ? 0 : 1 ) );
 
 		if ( ( x & 0xff00 ) != 0 ) ioState.ClearStatusFlag( SF_C );
 		else ioState.SetStatusFlag( SF_C );
 
-		if ( ( sign ^ ( x & 0x80 ) ) != 0 ) ioState.SetStatusFlag( SF_V );
-		else ioState.ClearStatusFlag( SF_V );
+		// SBX does not affect the V flag!  V-flag part removed.
 
 		ioState.m_RegX = ( unsigned char ) x;
 
