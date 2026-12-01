@@ -1,5 +1,4 @@
 #include "cpumos6510.h"
-#include <iostream>
 
 namespace Emulation
 {
@@ -355,8 +354,6 @@ namespace Emulation
 			m_State.AddCycles( ( int ) ms_aInstructions[ opcode ].m_ucBaseCycles + added_cycles );
 
 			// Return instruction cycle count
-			std::cout << std::hex << m_State.m_PC << ": " << ms_aInstructions[ opcode ].m_acOpcode << std::dec
-					  << std::endl;
 			return ms_aInstructions[ opcode ].m_ucBaseCycles;
 		}
 

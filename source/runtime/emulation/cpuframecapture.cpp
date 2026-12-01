@@ -1,8 +1,6 @@
 #include "cpuframecapture.h"
 #include "cpumos6510.h"
 
-#include <iostream>
-
 namespace Emulation
 {
 	CPUFrameCapture::CPUFrameCapture(CPUmos6510* pCPU, unsigned short usCaptureRangeBegin, unsigned short usCaptureRangeEnd, unsigned int inMaxCycles)
@@ -42,7 +40,6 @@ namespace Emulation
 		// Execute instructions until suspending!
 		while (!m_CPU->IsSuspended() && static_cast<unsigned int>(m_CPU->CycleCounterGetCurrent()) < m_uiMaxCycles)
 			m_CPU->ExecuteInstruction();
-		std::cout << "... captured " << m_CPU->CycleCounterGetCurrent() << " cycles.\n\n";
 		// Record the number of cycles spend on the executing code before the CPU was suspended!
 		m_uiCyclesSpend = static_cast<unsigned int>(m_CPU->CycleCounterGetCurrent());
 
