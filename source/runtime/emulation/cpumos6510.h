@@ -23,7 +23,7 @@ namespace Emulation
 		};
 
 		// Addressing modes
-		enum AddressingMode 
+		enum AddressingMode
 		{
 			am_IMP,
 			am_IMM,
@@ -51,7 +51,7 @@ namespace Emulation
 
 			void Reset();
 			void SetMemory(CPUMemory* pMemory) { m_Memory = pMemory; }
-			
+
 			inline bool IsValid() const { return m_Memory != nullptr; }
 
 			inline void SetStatusFlag(StatusFlag flag) { m_Status |= (1 << flag); };
@@ -62,11 +62,11 @@ namespace Emulation
 			// Stack
 			inline void StackPush(unsigned char ucVal)
 			{
-				if(m_Memory != nullptr) 
-				{ 
-					(*m_Memory)[0x0100 + m_SP] = ucVal; 
-					m_SP--; 
-				} 
+				if(m_Memory != nullptr)
+				{
+					(*m_Memory)[0x0100 + m_SP] = ucVal;
+					m_SP--;
+				}
 
 			}
 
@@ -187,6 +187,7 @@ namespace Emulation
 		static bool ROL(State& ioState, const void* inAddress);
 		static bool LSR(State& ioState, const void* inAddress);
 		static bool ROR(State& ioState, const void* inAddress);
+		static bool SBX(State& ioState, const void* inAddress);
 
 		// Move commands
 		static bool LDA(State& ioState, const void* inAddress);
@@ -237,13 +238,13 @@ namespace Emulation
 
 		// Suspend
 		inline bool IsSuspended() const
-		{ 
+		{
 			return m_State.IsSuspended() || !m_State.IsValid();
 		}
 
-		inline void SetSuspended(bool bSuspend) 
+		inline void SetSuspended(bool bSuspend)
 		{
-			m_State.SetSuspended(bSuspend); 
+			m_State.SetSuspended(bSuspend);
 		}
 
 		// Memory
@@ -269,8 +270,8 @@ namespace Emulation
 		}
 
 		// Program counter
-		inline void SetPC(unsigned short usAddress) 
-		{ 
+		inline void SetPC(unsigned short usAddress)
+		{
 			m_State.m_PC = usAddress;
 			m_State.SetSuspended(false);
 		}

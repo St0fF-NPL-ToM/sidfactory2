@@ -57,9 +57,10 @@
 SF2_driverCalls( 0, 0 )
 .print "determined driver size: $" + toHexString( Driver_Size )
 
+.var use_new_ticking = false
 // assemble the player into a segment
 .segment Player [ start=$1000 ]
-assemble_ATP3( ATMDS3_emptyData(), true )
+assemble_ATP3( ATMDS3_emptyData(), use_new_ticking )
 
 // prepend the driver
 .segment Driver [ start=$1000 - Driver_Size ]
@@ -70,7 +71,8 @@ SF2_driverCalls( pinit, pplay )
 // Driver-Commons
 .const DB = DriverBlock( "Driver", $1000 - Driver_Size, code_end, "", $403c, $b4c0,
     initAddress, stopAddress, updateAddress, SIDchannelOffsetAddress, DriverStateAddress,
-    pc, ptpos, psnum, 0, pspos, ptrp, pdur, pinum, pnxtcom, pnoteok, ptie, p_tick, panschlag, $7f
+    (use_new_ticking ? pc : pc1 ), ptpos, psnum, 0, pspos, ptrp, pdur, pinum, pnxtcom, pnoteok, ptie,
+    (use_new_ticking ? p_tick : newdur ), panschlag, $7f
  )
 // Table-Definitions
 // Type, ID, Name, TextFieldWidth, DataLayout, Properties, InsDelID, CrActID, ColorID, Address, Columns, Rows, visRows
