@@ -45,9 +45,9 @@
  */
 
 #define HAS_DATA           // ATTN: this define is crucial for data production!
-#import "SF2_driver.asm"
+#import "SF2_driverBase.asm"
 #import "ATMDS3_data.asm"
-#import "ATPLR-3.2-SF2.asm"
+#import "ATPLR-3.2-26.asm"
 
 .enum { MSP = 0, SONG = 1, GLIDE = 2, INSTRUMENT = 3, WAVE = 4, PULSE = 5, FILTER = 6, TRACK_CMD = 7, SECTOR_CMD = 8 };
 

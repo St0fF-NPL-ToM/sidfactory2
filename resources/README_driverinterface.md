@@ -6,12 +6,13 @@
 <!-- TOC -->
 
 - [Existing abstraction layer structure](#existing-abstraction-layer-structure)
-    - [Music information abstraction layer](#music-information-abstraction-layer)
-    - [Instrument abstraction layer](#instrument-abstraction-layer)
+  - [Music information abstraction layer](#music-information-abstraction-layer)
+  - [Instrument abstraction layer](#instrument-abstraction-layer)
 - [Necessary abstraction enhancements](#necessary-abstraction-enhancements)
-    - [Music information level](#music-information-level)
-        - [Assembling the music level](#assembling-the-music-level)
-    - [Instrument information level](#instrument-information-level)
+  - [Music information level](#music-information-level)
+    - [Assembling the music level](#assembling-the-music-level)
+  - [Instrument information level](#instrument-information-level)
+- [Draft SF2 architecture v2](#draft-sf2-architecture-v2)
 
 <!-- /TOC -->
 
@@ -214,3 +215,13 @@ This doesn't really describe "Instruments", nor "Effekts".  It describes, how th
 Anyhow, to achieve a goal, steps must be taken.  SIDFactoryII is not what I believe a Cross-Tracker should look alike, as it's nothing more than "all information on a bigger screen" compared to the vanilla C64 Editors.
 
 My goal is to show this specific editor can be made to accept completely other drivers.
+
+---
+
+## Draft SF2 architecture v2
+
+So, we realized that the basic architecture of a driver needs a split up into "actual player" and editor-driver.
+
+This is not done exactly optimal inside SF2, but the released driver does work with a simple call to init and further calls to play for playback.
+
+Still, manual event processing seems to be built into the driver, already.

@@ -16,6 +16,15 @@ In this document, I want to summarize a few commons I found in demo and game dri
 - [Observable implementation details](#observable-implementation-details)
 - [Fixing the SID-bug](#fixing-the-sid-bug)
 - [Deeper strategies on driving the chip](#deeper-strategies-on-driving-the-chip)
+- [A try to unify](#a-try-to-unify)
+  - [unification in SF2](#unification-in-sf2)
+  - [adding / extending the scheme](#adding--extending-the-scheme)
+  - [player interface](#player-interface)
+    - [player::init](#playerinit)
+    - [player::play](#playerplay)
+    - [player::set_volume | player::silence_all](#playerset_volume--playersilence_all)
+  - [driver interface](#driver-interface)
+  - ["Live Events"](#live-events)
 
 <!-- /TOC -->
 
@@ -105,5 +114,164 @@ And, let's take a guess about Pulse Width Modulation … oh, well, it's also sim
 And, there's a pretty deep point about this: code size and internal variable space.  If every option is a differently configured LFO, 4 such LFOs would most likely be sufficient inside a whole driver, in case their outputs are simply routed.
 
 This concept is currently "in creation".
+
+---
+
+## A try to unify
+
+We observed one explicit pattern that seems to be "unwritten law":
+- Init = Start-Address
+- Play = Start-Address + 3
+
+These 2 Jump elements at the start of a driver are virtually everywhere.
+
+Now, Editors could use their own "silence all" functionality, that may be why a "set volume" or "silence all" could not be observed throughout all drivers seen.
+
+Further functionalities would all be extensions to the necessary minimum.
+
+### unification in SF2
+
+SF2 uses one fixed set of music information transport.  OrderLists and Sequences and their internal representations are all the same in the released driver versions.
+
+Also, as SF2's SID emulation is pretty basic:
+- emulate the Host CPU running the driver and record all SID register writes timings
+- clock a virtual SID for a frame, feeding it those recorded writes
+
+These 2 facts lead to a pretty special strategy on interacting with the driver: shared variables.
+
+Actually, the driver does not know about any sharing happening.  But the SIDFactory knows memory locations of driver variables, reads those after a play call to update editor state.
+
+This approach only works in case all drivers use the same internal approach on virtually everything.
+So it needs to be removed or at least deprecated.
+
+### adding / extending the scheme
+
+Anyhow, that scheme obviously is the right approach:
+- let the driver drive the SID write accesses
+- get positional information from the driver thru explicit memory reads
+- let the SIDs replay the write cycles
+
+So, it rather seems the unification needs to take place inside the driver, or maybe an add-on to the driver, maybe called the "driver-driver".
+
+Which leads back to my own wording - what is called a "driver" in SF2, I always called "player".
+
+To me, this made the most sense, and in this situation it helps distinguish easier.
+
+> [!INFO]
+> - `driver` will be the 8bit-assembly component driving the SID `player` inside the emulation
+> - `player` is the actual component running the music data producing SID register writes.
+
+With this clarification in place, we can take further unification steps:
+
+### `player` interface
+
+Any player only needs 3 jump instructions right at its load address:
+- `init( A := song_number )`
+- `play`
+- `set_volume( A )`|`silence_all`
+  (in case the 3rd function ignores the given parameter, it shall be a "silence all" function.  As this would be the same as set_volume(0) )
+
+These are supposed to work as described in the following:
+
+#### `player::init`
+
+In case a player's data contains different sets of musik, let's call them "tunes", the tune number to initialize for playing shall be provided within the accumulator register.
+
+That way initializing `tune #`N would be as simple as:
+
+```6510
+        lda #tune_number
+        jsr player::init
+```
+
+Now, another option I built into my players is: the init function returns the required frame callback rate in the Accumulator and a success indicator inside the carry bit.
+
+I believe this is an option for a player itself to tell the playback user the required playcall rate, but not for an editor, which sets up the required playback rate.
+
+#### `player::play`
+
+This is as simple as it sounds.  Call that function to make the `player` take one time quantum step.
+
+#### `player::set_volume` | `player::silence_all`
+
+In case this function honours the content of the accumulator, it is a "Set Volume" function, otherwise it's only functionality shall be silencing all output.
+
+---
+
+### `driver` interface
+
+Now, with this minimal `player` interface we can concentrate on editor requirements.
+
+The editor needs to know by far more than a simple `player` exports.
+
+I would personally even recommend to have a `player` be built side-by-side with its `driver`, so shared variables can be used with ease.
+
+So, having a look at the header blocks prepending a SF2 driver, we find a block named "DriverCommon".  These are the internal variables existing inside all SF2 driver implementations.  In Theory, this concept is further abstractible to fit different drivers.
+
+Contents + interpretations:
+- `m_InitAddress` - where to "JSR" with A:=song for driver init
+- `m_StopAddress` - where to "JSR" to make the update routine stop playing back music
+- `m_UpdateAddress` - routine to call for updating the music playback state and SID chip
+- `m_SIDChannelOffsetAddress` - obviously to see which track indexes which SID.
+- `m_DriverStateAddress` - an address containing driver state as in 0x80: init, 0x40: play, 0x00 stop
+- `m_TickCounterAddress` - where in memory are tick counts stored
+- `m_OrderListIndexAddress` - position inside the respective order
+- `m_SequenceIndexAddress` - where in memory to find the currently used sequence's position
+- `m_SequenceInUseAddress` - and it's sequence number/address
+- `m_CurrentSequenceAddress` - where are the current readings of the order interpreter - here: seq num
+- `m_CurrentTransposeAddress` - transpose value
+- `m_CurrentSequenceEventDurationAddress` - internal "duration" value's address
+- `m_NextInstrumentAddress` - internal "nxt instr." value's address
+- `m_NextCommandAddress` - internal "nxt cmd" value's address
+- `m_NextNoteAddress` - internal "nxt note" value's address
+- `m_NextNoteIsTiedAddress` - internal "nxt note no instrument restart" value's address
+- `m_TempoCounterAddress` - The overall ticking value's memory position
+- `m_TriggerSyncAddress` - address per voice/track, where a special "TS" value can be found
+- `m_NoteEventTriggerSyncValue` - which value is this "TS"?
+
+Now, this is extremely built upon SF2's architecture, but as most of it is derived off the SID chips architecture, other players share a lot of this.
+
+Init, Stop and Update are interpreted from an Editor's point of view.
+
+The Editor will require the driver to play notes with specific instruments on a specific track.  But in that case, the driver should still not continue playing anything else.
+
+Which means for a "player": do not track, simply play/continue an instrument.
+
+Such functionality inside a plain "player" is a waste of space in the final production.
+But for an editor it is crucial, may it be for testing single instrument, or simply for jamming a melody …
+
+**Arising requirement:** different player playback initialization routines and modes.
+
+- Playback Mode: plays tracked music from OrderLists and Sequences
+- Editor Mode: gets single events to process
+  - e.g. play Note X, using instrument Y, modified by command C on track Z
+  - e.g. release Gate on track Z
+
+As I see a lot of addresses being modified from the ouside in SF2 - which is plain driver-internal knowledge, I'd rather introduce a shift using this intermediate command layer:
+
+| COMMAND | PARAMETERS | expected result |
+| :---: | :---: | :--- |
+| InitPlayback | SONG #, timeline position [tocks] | initializes the driver, so it will start to playback selected song at selected timeline position. |
+| InitLiveMode | no params | silences all voices, sets up internal playback at a stop position, thus the `player`'s update function will continue playing instrument data as if it reached the end of playback. |
+| LiveEvent | differs upon event | the driver sets up the player to "act" accordingly |
+
+The reason is pretty easy: in my latest development, the `player` is even more pipelined than before.  While playback is completely comparable, such an editor mode would need thourough `player` internals and those above presented addresses wouldn't be sufficient.
+
+### "Live Events"
+
+What kind of live events do make sense to predefine?
+
+The point of this question is pretty simple: any instrument modifications will already be updated in the `player`'s memory.  So most likely it does make sense, though, to at least allow commands to be executed with an event.  Just the same as the actual event abstraction:
+- parameter, command, event-payload
+
+This could be made to follow suite with the `OrderEvent` and `SequenceEvent` definitions already introduced into SF2.  In Fact - the `SequenceEvent` definition already tells the wohle story!
+
+***What about funny stuff like "double trigger"?***
+
+You may ask "Wtf do you mean by that?" - well.  I believe the SID actually was designed to be one instrument itself and Bob Yannes actually admitted to this between the lines.  He seemed to have actually wanted to only create an instrument chip that was way ahead by mixing 3 channels of additive synthesis and an analogue filter unit, and had hoped to get multiple of them on a computer board.
+
+So - why not be able to select a mode that plays multiple instruments with the same note (or some specified channel offset) on neighboured channels?
+
+While writing these lines I realized this is already possible and needs no further ado, except the Editor code using it.
 
 ---

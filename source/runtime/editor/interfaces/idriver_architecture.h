@@ -38,14 +38,14 @@ namespace Editor
 	  public:
 		struct PlayMarkerInfo
 		{
-			unsigned char m_OrderListIndex;
-			unsigned char m_CurrentSequence;
-			unsigned char m_CurrentTranspose;
-			unsigned char m_SequenceIndex;
+			unsigned char m_OrderListIndex;		// position in order list
+			unsigned char m_CurrentSequence;	//
+			unsigned char m_CurrentTranspose;	// Order Readings …
+			unsigned char m_SequenceIndex;		// position inside sequence
 			unsigned char m_CurrentSequenceEventDuration;
-			unsigned char m_TickCounters;
-			unsigned char m_NextInstrumentAddress;
-			bool		  m_SequenceInUse;
+			unsigned char m_TickCounters;		// do they count up or down?
+			unsigned char m_NextInstrumentAddress;	// rather an index, I think.
+			bool		  m_SequenceInUse;		// I don't understand
 		};
 		// This way a derived CTor can do the Event-Description init. See SF2 arch for details.
 		IDriverArchitecture( IEventDefinition* inOrderDef, IEventDefinition* inSeqDef )

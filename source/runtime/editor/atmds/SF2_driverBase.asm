@@ -57,6 +57,9 @@
     SequenceIndexAddress, SequenceInUseAddress, CurrentSequenceAddress, CurrentTransposeAddress,
     CurrentSequenceEventDurationAddress, NextInstrumentAddress, NextCommandAddress, NextNoteAddress,
     NextNoteIsTiedAddress, TempoCounterAddress, TriggerSyncAddress, NoteEventTriggerSyncValue
+    // These addresses and values mirror a lot of internal driver/player design, while a default track stride
+    // or other possibly architecture dependent information is missing.  Also, the interpretation of values inside
+    // those registers seems to be fixed in side the editor, so there's another point for an abstraction update.
  }
 /* SF2-Driver::Tables Object */ .struct DriverTable {
     Type, ID, Name, TextFieldWidth, DataLayout, Properties, InsDelID, CrActID, ColorID, Address, Columns, Rows, visRows

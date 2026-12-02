@@ -21,8 +21,8 @@ set( DRV AcidPlayer-3.2.26.asm )
 set( DRV_HDRS
     ATMDS3_data.asm
     ATMDS3_datahelfer.asm
-    ATPLR-3.2-SF2.asm
-    SF2_driver.asm
+    ATPLR-3.2-26.asm
+    SF2_driverBase.asm
 )
 set( OTHERS ${DRV} ${DVR_HDRS} )
 target_sources( SIDFactoryII PRIVATE ${SOURCES} )
