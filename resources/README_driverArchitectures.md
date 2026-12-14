@@ -268,7 +268,7 @@ This could be made to follow suite with the `OrderEvent` and `SequenceEvent` def
 
 ***What about funny stuff like "double trigger"?***
 
-You may ask "Wtf do you mean by that?" - well.  I believe the SID actually was designed to be one instrument itself and Bob Yannes actually admitted to this between the lines.  He seemed to have actually wanted to only create an instrument chip that was way ahead by mixing 3 channels of additive synthesis and an analogue filter unit, and had hoped to get multiple of them on a computer board.
+You may ask "Wtf do you mean by that?" - well.  I believe the SID actually was designed to be one instrument itself and Bob Yannes actually admitted to this between the lines.  He seemed to have actually wanted to only create an instrument chip that was way ahead by mixing 3 channels of subtractive synthesis and an analogue filter unit, and had hoped to get multiple of them on a computer board.
 
 So - why not be able to select a mode that plays multiple instruments with the same note (or some specified channel offset) on neighboured channels?
 
