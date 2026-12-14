@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+
+	<Type Name="Editor::IEvent">
+		<DisplayString>PAR:{m_Parameter} CMD:{m_Command} PAY:{m_Payload}</DisplayString>
+	</Type>
+
+	<Type Name="IDataSourceEvents">
+		<DisplayString>ID:{m_Id,x}, rows={m_Length,x}</DisplayString>
+	</Type>
+
+</AutoVisualizer>

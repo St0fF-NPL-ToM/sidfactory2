@@ -132,6 +132,9 @@ add_subdirectory( source )
 
 Msg( "Adding link libraries:" LIST ${SF2_LIBS} )
 target_link_libraries( SIDFactoryII PUBLIC ${SF2_LIBS} )
+if ( EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/SF2.natvis" )
+    target_sources( SIDFactoryII PRIVATE SF2.natvis )
+endif()
 
 # Installation tasks from here:
 install( DIRECTORY  resources/color_schemes
