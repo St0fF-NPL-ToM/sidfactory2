@@ -44,20 +44,22 @@
 #include "ATMDS3_Constants.h"
 #include "runtime/editor/interfaces/idriver_architecture.h"
 #include "runtime/editor/interfaces/ievent_definition.h"
+#include "runtime/editor/components/component_track.h"
 
 #include <cstdint>
+#include <format>
 
 namespace ATMDS3
 {
 	enum class TableID : uint8_t _TableID;
 
 	// openly exported driver assembly call addresses
-	constexpr uint16_t driver_init_address		 = 0x1000;
-	constexpr uint16_t driver_play_address		 = 0x1003;
-	constexpr uint16_t driver_set_volume_address = 0x1006;
-	constexpr uint16_t driver_file_text_address	 = 0x1020;
-	constexpr uint16_t driver_file_text_length	 = 0x20;
-}
+	constexpr uint16_t			 driver_init_address	   = 0x1000;
+	constexpr uint16_t			 driver_play_address	   = 0x1003;
+	constexpr uint16_t			 driver_set_volume_address = 0x1006;
+	constexpr uint16_t			 driver_file_text_address  = 0x1020;
+	constexpr uint16_t			 driver_file_text_length   = 0x20;
+} // namespace ATMDS3
 
 namespace Editor
 {
@@ -87,13 +89,21 @@ namespace Editor
 				default: return;								// Wrong values are ignored!
 			}
 		} // clang-format on
+		operator std::string() const noexcept
+		{
+			std::string res;
+			if ( int( m_c0 ) & int( ATMDS3_CMD::uses_V ) ) res += std::format( "vol{:1X}", m_c0 & 0x0f );
+			if ( int( m_c0 ) & int( ATMDS3_CMD::uses_S ) )
+				res += std::format( "{:s}S={:2x}", ( res.empty() ? "" : ", " ), m_c1 & 0x1f );
+			return res;
+		}
 	};
 
 	struct ATMDS3SectorCmd
 	{
 		ATMDS3_CMD m_Uses{ ATMDS3_CMD::none };
 		uint8_t	   m_AD, m_SR, m_PP, m_FP, m_FF, m_G, m_T;
-		ATMDS3SectorCmd() = default;
+		ATMDS3SectorCmd() { clear(); }
 		ATMDS3SectorCmd( ATMDS3_CMD use, unsigned char val ) { set( use, val ); }
 		void set( ATMDS3_CMD use, unsigned char val )
 		{ // clang-format off
@@ -121,25 +131,42 @@ namespace Editor
 			}
 			return false;
 		}
+		operator std::string() const noexcept
+		{
+			std::string res;
+			if ( int( m_Uses ) & int( ATMDS3_CMD::uses_AD ) ) res += std::format( "ad{:2X}", m_AD );
+			if ( int( m_Uses ) & int( ATMDS3_CMD::uses_SR ) )
+				res += std::format( "{:s}sr{:2X}", ( res.empty() ? "" : ", " ), m_SR );
+			if ( int( m_Uses ) & int( ATMDS3_CMD::uses_FF ) )
+				res += std::format( "{:s}co{:2X}", ( res.empty() ? "" : ", " ), m_FF );
+			if ( int( m_Uses ) & int( ATMDS3_CMD::uses_FP ) )
+				res += std::format( "{:s}fp{:2X}", ( res.empty() ? "" : ", " ), m_FP );
+			if ( int( m_Uses ) & int( ATMDS3_CMD::uses_PP ) )
+				res += std::format( "{:s}pp{:2X}", ( res.empty() ? "" : ", " ), m_PP );
+			if ( int( m_Uses ) & int( ATMDS3_CMD::uses_G ) )
+				res += std::format( "{:s}gld{:2X}>{}{}", ( res.empty() ? "" : ", " ), m_G, ms_NotesSharp[ m_T % 12 ],
+									m_T / 12 );
+			return res;
+		}
 	};
 
 	struct ATMDS3TrackEvents : public IEventDefinition
 	{
 		ATMDS3TrackEvents();
-		uint8_t			   GetTrackCommandIndex( uint8_t volume, uint8_t speed ) const noexcept;
+		int				   GetTrackCommandIndex( const ATMDS3TrackCmd& o ) const noexcept;
 		EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept override;
 		EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept override;
-		EventsPackedRowPos GetNextIndexPackedPosition( int inIndex, uint8_t* inData,
+		EventsPackedRowPos GetNextIndexPackedPosition( int inOrder, int inIndex, uint8_t* inData,
 													   uint16_t inDataSize ) const noexcept override;
 		std::vector< ATMDS3TrackCmd > m_OrderCommands;
 	};
 	struct ATMDS3SectorEvents : public IEventDefinition
 	{
 		ATMDS3SectorEvents();
-		uint8_t			   GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept;
+		int				   GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept;
 		EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept override;
 		EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept override;
-		EventsPackedRowPos GetNextIndexPackedPosition( int inIndex, uint8_t* inData,
+		EventsPackedRowPos GetNextIndexPackedPosition( int inSequence, int inIndex, uint8_t* inData,
 													   uint16_t inDataSize ) const noexcept override;
 		bool MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) const noexcept override;
 		std::vector< ATMDS3SectorCmd > m_SequenceCommands;
@@ -163,6 +190,9 @@ namespace Editor
 		void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
 										 Emulation::CPUMemory* inCPUMemory, const DriverInfo& inDriverInfo ) override;
 
+		bool Supports( AdditionalFeatures feat ) const noexcept override;
+		void UpdateVirtualTableMemory( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
+
 		std::vector< uint16_t > GetOrderListsLength( DRIVER_UTIL_PARAMS ) const noexcept override;
 		std::vector< int >		GetSequenceUsageCount( DRIVER_UTIL_PARAMS ) const noexcept override;
 		uint16_t				GetEndOfMusicDataAddress( DRIVER_UTIL_PARAMS ) const noexcept override;
@@ -174,11 +204,11 @@ namespace Editor
 		uint8_t	 GetHighestCommandIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept override;
 
 	  private:
-		void			   GenerateCommandTables( Emulation::CPUMemory* inCPUMemory, const DriverInfo& inDriverInfo );
-		uint8_t			   GetTrackCommandIndex( uint8_t volume, uint8_t speed ) const noexcept;
-		uint8_t			   GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept;
+		int				   GetTrackCommandIndex( const ATMDS3TrackCmd& cmd ) const noexcept;
+		int				   GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept;
 
 		ATMDS3TrackEvents  m_TrackEventDef;
 		ATMDS3SectorEvents m_SectorEventDef;
+		std::vector< int > m_SequenceUsage{};
 	};
 } // namespace Editor

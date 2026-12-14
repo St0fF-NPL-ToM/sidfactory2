@@ -2,12 +2,14 @@
 
 #include "runtime/editor/driver/driver_info.h"
 #include "runtime/emulation/cpumemory.h"
+#include "runtime/editor/auxilarydata/auxilary_data_collection.h"
+#include "runtime/editor/auxilarydata/auxilary_data_table_text.h"
 
 #include "foundation/base/assert.h"
 
 #include <algorithm>
 #include <map>
-#include <set>
+#include <regex>
 
 namespace Editor
 {
@@ -23,16 +25,12 @@ namespace Editor
 							{ { 0x00, 0x5f, 0x00, 0x00 }, {} } )
 	{}
 
-	uint8_t ATMDS3TrackEvents::GetTrackCommandIndex( uint8_t volume, uint8_t speed ) const noexcept
+	int ATMDS3TrackEvents::GetTrackCommandIndex( const ATMDS3TrackCmd& cmd ) const noexcept
 	{
-		ATMDS3TrackCmd cmd;
-		if ( volume != 0xff ) cmd.set( ATMDS3_CMD::uses_V, volume & 15 );
-		if ( speed != 0xff ) cmd.set( ATMDS3_CMD::uses_S, speed );
 		const uint16_t v = cmd.m_c0 | ( cmd.m_c1 << 8 );
-		for ( uint8_t res = 0; res < m_OrderCommands.size(); ++res )
+		for ( int res = 0; res < m_OrderCommands.size(); ++res )
 			if ( auto c = m_OrderCommands[ res ]; v == ( c.m_c0 | ( c.m_c1 << 8 ) ) ) return res;
-
-		return m_OrderCommands.size(); // should never reach here!
+		return -1;
 	}
 
 	EventsPackResult ATMDS3TrackEvents::Pack( const IDataSourceEvents& inData, uint8_t* od ) const noexcept
@@ -51,12 +49,12 @@ namespace Editor
 			// Untersuchung nach Steuerung vs. Transposition
 			if ( inData.HasParameter( index ) ) {
 				const auto p = inData.GetParameter( index );
-				if ( trp != p ) {
+				if ( trp != p ) { // uses the actual parameter range 0x80…0xbf
 					trp			= p;
 					od[ out++ ] = ( p >= 0 ? p | 0xa0 : 0x80 - p - 1 ); // 2er-Komplement bei negativen Werten!
 				}
 				// Da es keinen Sentinel als Parameter gab, gibt es eine Sequenz
-				od[ out++ ] = inData.GetPayload( index );
+				od[ out++ ] = inData.GetValue( index, Semantic::Payload );
 				rowStarts.push_back( out );
 				// Hier müssten jetzt die Repeat's eingepflegt werden - als einfaches RLE … allerdings machen
 				// Repeats den Song unübersichtlich und sind deshalb in der Edit-Phase nicht wirklich nützlich.
@@ -91,7 +89,7 @@ namespace Editor
 		unsigned			 index{}, repeat{}, pos{};
 		int					 vol{ -1 }, spd{ -1 };
 		std::map< int, int > rowStarts;
-		bool				 trpC{ true }; // always tell SF2 to start with TRP #0
+		bool				 cmdErr{ false }, trpC{ true }; // always tell SF2 to start with TRP #0
 		rowStarts[ 0 ] = 0;
 		EventsUnpackResult r{ .m_LastCommandSet = 0xff };
 
@@ -125,7 +123,14 @@ namespace Editor
 				// Transpose-Änderung?
 				if ( trpC ) o.SetValue( r.m_LastParameterSet, index, Semantic::Parameter ), trpC = false;
 				// Kommando zusammenbauen?
-				if ( vol >= 0 || spd >= 0 ) evt.m_Command = r.m_LastCommandSet = GetTrackCommandIndex( vol, spd );
+				if ( vol >= 0 || spd >= 0 ) {
+					ATMDS3TrackCmd tc;
+					if ( vol >= 0 ) tc.set( ATMDS3_CMD::uses_V, vol );
+					if ( spd >= 0 ) tc.set( ATMDS3_CMD::uses_S, spd );
+					const auto id = GetTrackCommandIndex( tc );
+					if ( id >= 0 ) evt.m_Command = r.m_LastCommandSet = id;
+					else cmdErr = true;
+				}
 				++index;
 				for ( int i = 0; i < repeat; ++i, ++index ) o[ index ] = evt;
 				repeat = 0;
@@ -134,11 +139,11 @@ namespace Editor
 
 		r.m_PackedSize		  = pos;
 		r.m_Length			  = index + 1;
-		r.m_PackingErrorState = pos < MAX_ORDER_PACKED_SIZE;
+		r.m_PackingErrorState = ( pos >= MAX_ORDER_PACKED_SIZE ) || cmdErr;
 		return r;
 	}
 
-	EventsPackedRowPos ATMDS3TrackEvents::GetNextIndexPackedPosition( int inIndex, uint8_t* m_Data,
+	EventsPackedRowPos ATMDS3TrackEvents::GetNextIndexPackedPosition( int inOrder, int inIndex, uint8_t* m_Data,
 																	  uint16_t m_PackedSize ) const noexcept
 	{
 		for ( uint8_t pos{}, trp{}, seq{}, row{}, rep{}; pos < m_PackedSize; ) {
@@ -180,12 +185,11 @@ namespace Editor
 								{ SentinelType::Mark, 0xfc, "ooo" } } } )
 	{}
 
-	uint8_t ATMDS3SectorEvents::GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept
+	int ATMDS3SectorEvents::GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept
 	{
-		for ( uint8_t res = 0; res < m_SequenceCommands.size(); ++res )
+		for ( int res = 0; res < m_SequenceCommands.size(); ++res )
 			if ( auto* c = &m_SequenceCommands[ res ]; memcmp( c, &cmd, sizeof( ATMDS3SectorCmd ) ) == 0 ) return res;
-
-		return m_SequenceCommands.size(); // should never reach here!
+		return -1; // should never reach here!
 	}
 
 	EventsPackResult ATMDS3SectorEvents::Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept
@@ -197,8 +201,10 @@ namespace Editor
 		for ( int i{}; i < inData.GetLength(); ++i ) {
 			// Build an ATMDS3-Sector row from a SF2 editor row description
 			const auto is = inData.GetSentinel( i, Semantic::Parameter );
-			if ( SentinelType::Stop == is ) *( tgt++ ) = 0xff;
-			else {
+			if ( SentinelType::Stop == is ) {
+				if ( llegato_on ) *( tgt++ ) = 0xfb;
+				*( tgt++ ) = 0xff;
+			} else {
 				// → find out duration of this row
 				const auto evt = inData.GetSentinel( i, Semantic::Payload );
 				if ( inData.GetLength() - i < 2 ) dur = 0; // catch the case where we cannot check further
@@ -222,8 +228,8 @@ namespace Editor
 					ins = ( inData.GetValue( i, Semantic::Parameter ) & 0x1f );
 					if ( ins != lins ) *( tgt++ ) = 0xc0 | ins, lins = ins;
 				} else if ( is == SentinelType::Legato ) {
-					if ( !llegato_on ) { // Legato is a system state in ATMDS and not a "modifier"
-						*( tgt++ ) = 0xfb;
+					if ( !llegato_on ) {   // Legato is a system state in ATMDS and not a "modifier", but
+						*( tgt++ ) = 0xfb; // legated notes are a modifier/instrument sentinel in SF2
 						legato_on  = true;
 					}
 				}
@@ -259,7 +265,7 @@ namespace Editor
 				}
 				// Finally, our payload
 				if ( evt == SentinelType::NoSentinel ) {
-					// we do play a note - special Handling for Legato is required!
+					// we do play a note - special Handling for Legato / Glide is required!
 					const auto pd = inData.GetPayload( i );
 					// As legato is an osc state and not an event modifier, it needs
 					// to get reset in case it was enabled and is not used, now.
@@ -272,6 +278,8 @@ namespace Editor
 				} else {
 					*( tgt++ ) = inData.GetAllSentinels( Semantic::Payload ).GetSentinel( evt );
 				}
+				// end of row: need to jump "dur" elements (as dur is 0-based, this works even with
+				i += dur; // the implicit positfix ++i inside the for loop)
 			}
 		}
 
@@ -287,7 +295,7 @@ namespace Editor
 	{
 		unsigned		dur{}, row{};
 		uint8_t *		src{ inTernalBuffer }, D{}, lcs{ 0xff }, lis{ 0xff };
-		bool			rowDone{ false }, leg{ false }, cmd{ false }, hasNote{ false };
+		bool			rowDone{ false }, leg{ false }, cmd{ false }, hasNote{ false }, cmdErr{ false };
 		ATMDS3SectorCmd tmpCmd;
 
 		outData.ClearEvent( row );
@@ -326,8 +334,9 @@ namespace Editor
 				}
 				if ( rowDone ) {
 					if ( cmd ) { // if there were commands - add unified item
-						lis = GetSectorCommandIndex( tmpCmd );
-						outData.SetValue( lis, row, Semantic::Command );
+						if ( auto lis = GetSectorCommandIndex( tmpCmd ); lis >= 0 )
+							outData.SetValue( lis, row, Semantic::Command );
+						else cmdErr = true;
 						tmpCmd.clear();
 						cmd = false;
 					}
@@ -345,9 +354,9 @@ namespace Editor
 		} while ( ( src - inTernalBuffer < MAX_SEQUENCE_PACKED_SIZE ) && ( *src != 0xff ) );
 		outData.SetSentinel( row, SentinelType::Stop, Semantic::Parameter );
 		const auto diff = src - inTernalBuffer;
-		return { row, unsigned( diff + 1 ), lis, lcs, diff == MAX_SEQUENCE_PACKED_SIZE };
+		return { row, unsigned( diff + 1 ), lis, lcs, ( diff >= MAX_SEQUENCE_PACKED_SIZE ) || cmdErr };
 	}
-	EventsPackedRowPos ATMDS3SectorEvents::GetNextIndexPackedPosition( int inIndex, uint8_t* inData,
+	EventsPackedRowPos ATMDS3SectorEvents::GetNextIndexPackedPosition( int inSequence, int inIndex, uint8_t* inData,
 																	   uint16_t inDataSize ) const noexcept
 	{
 		unsigned		row{};
@@ -425,9 +434,6 @@ namespace Editor
 															   Emulation::CPUMemory*		  inCPUMemory,
 															   const DriverInfo&			  inDriverInfo )
 	{
-		if ( m_TrackEventDef.m_OrderCommands.empty() || m_SectorEventDef.m_SequenceCommands.empty() )
-			GenerateCommandTables( inCPUMemory, inDriverInfo );
-
 		const auto&			driver_common = inDriverInfo.GetDriverCommon();
 		const auto&			music_data	  = inDriverInfo.GetMusicData();
 
@@ -459,89 +465,10 @@ namespace Editor
 		}
 	}
 
-	void DriverArchitectureATMDS3::GenerateCommandTables( Emulation::CPUMemory* inCPUMemory,
-														  const DriverInfo&		inDriverInfo )
-	{
-		std::set< unsigned char > sectors_parsed;
-		char					  tmp[ 256 ];
-		// parse all songs, all tracks, all used sequences …
-		for ( int song = 0; song < 4; song++ ) {
-			for ( int track = 0; track < 3; track++ ) {
-				// use the song track data pointer to retrieve the track address
-				const auto oa = inDriverInfo.GetMusicData().m_OrderListTrack1Address;
-				const auto tp = inCPUMemory->GetWord( oa + song * 8 + track * 2 );
-				const auto sa = inDriverInfo.GetMusicData().m_Sequence00Address;
+	int DriverArchitectureATMDS3::GetTrackCommandIndex( const ATMDS3TrackCmd& cmd ) const noexcept
+	{ return m_TrackEventDef.GetTrackCommandIndex( cmd ); }
 
-				// then get the track into easily accessible local mem
-				inCPUMemory->GetData( tp, tmp, 256 );
-
-				// parse one track only regarding commands!
-				int	 rowCmd = -1;
-				auto addRC	= [ & ]( ATMDS3_CMD cmd, unsigned char val, auto& tgt )
-				{
-					if ( rowCmd < 0 ) rowCmd = tgt.size(), tgt.emplace_back( cmd, val );
-					else tgt[ rowCmd ].set( cmd, val );
-				};
-				for ( int pos = 0; pos < 256; pos++ ) {
-					// SPD command?
-					if ( ( tmp[ pos ] > 0x60u ) && ( tmp[ pos ] < 0x80u ) )
-						addRC( ATMDS3_CMD::uses_S, tmp[ pos++ ] & 0x1f, m_TrackEventDef.m_OrderCommands );
-					// VOL command?
-					if ( ( tmp[ pos ] > 0xe0u ) && ( tmp[ pos ] < 0xf0u ) )
-						addRC( ATMDS3_CMD::uses_V, tmp[ pos++ ] & 0x0f, m_TrackEventDef.m_OrderCommands );
-					// Sector → reset row command
-					if ( tmp[ pos ] < 0x60u ) {
-						rowCmd = -1;
-						if ( sectors_parsed.count( tmp[ pos ] ) == 0 ) {
-							unsigned char ts[ 256 ]; // acquire the sector
-							inCPUMemory->GetData( sa + 0x100 * tmp[ pos ], ts, 256 );
-							// now, parse the sector
-							for ( int sr{}, sp{}; sp < 256; sp++ ) {
-								if ( ts[ sp ] < 0x60u || ts[ sp ] >= 0xfcu ) // row-end
-								{
-									sr++, rowCmd = -1;
-									if ( ts[ sp ] == 0xffu ) break; // end marker
-								}
-								if ( ts[ sp ] < 0x80u ) { // glide table index and target note
-									addRC( ATMDS3_CMD::uses_G, ts[ sp++ ] & 0x1f, m_SectorEventDef.m_SequenceCommands );
-									addRC( ATMDS3_CMD::none, ts[ sp++ ], m_SectorEventDef.m_SequenceCommands );
-									// after the glide-fx, sp points to the respective note
-								}
-								if ( ts[ sp ] == 0xf6u )
-									addRC( ATMDS3_CMD::uses_FP, ts[ ++sp ], m_SectorEventDef.m_SequenceCommands );
-								if ( ts[ sp ] == 0xf7u )
-									addRC( ATMDS3_CMD::uses_PP, ts[ ++sp ], m_SectorEventDef.m_SequenceCommands );
-								if ( ts[ sp ] == 0xf8u )
-									addRC( ATMDS3_CMD::uses_FF, ts[ ++sp ], m_SectorEventDef.m_SequenceCommands );
-								if ( ts[ sp ] == 0xf9u )
-									addRC( ATMDS3_CMD::uses_SR, ts[ ++sp ], m_SectorEventDef.m_SequenceCommands );
-								if ( ts[ sp ] == 0xfau )
-									addRC( ATMDS3_CMD::uses_AD, ts[ ++sp ], m_SectorEventDef.m_SequenceCommands );
-								// all other commands are single byte, thus we can ignore them.
-							}
-							sectors_parsed.emplace( tmp[ pos ] );
-						}
-					}
-					// Song/Jump/Stop
-					if ( tmp[ pos ] >= 0xF0u ) break;
-				}
-			}
-		}
-		// Command Tables sollten nun vollständig gebaut sein ... also übertragen.
-		const auto& td = inDriverInfo.GetTableDefinitions();
-		for ( const auto& t: td )
-			if ( t.m_ID == static_cast< uint8_t >( ATMDS3::TableID::TRACK_CMD ) )
-				inCPUMemory->SetData( t.m_Address, m_TrackEventDef.m_OrderCommands.data(),
-									  m_TrackEventDef.m_OrderCommands.size() * sizeof( ATMDS3TrackCmd ) );
-			else if ( t.m_ID == static_cast< uint8_t >( ATMDS3::TableID::SECTOR_CMD ) )
-				inCPUMemory->SetData( t.m_Address, m_SectorEventDef.m_SequenceCommands.data(),
-									  m_SectorEventDef.m_SequenceCommands.size() * sizeof( ATMDS3SectorCmd ) );
-	}
-
-	uint8_t DriverArchitectureATMDS3::GetTrackCommandIndex( uint8_t volume, uint8_t speed ) const noexcept
-	{ return m_TrackEventDef.GetTrackCommandIndex( volume, speed ); }
-
-	uint8_t DriverArchitectureATMDS3::GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept
+	int DriverArchitectureATMDS3::GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept
 	{ return m_SectorEventDef.GetSectorCommandIndex( cmd ); }
 
 
@@ -560,27 +487,166 @@ namespace Editor
 		return res;
 	}
 
+	bool DriverArchitectureATMDS3::Supports( AdditionalFeatures feat ) const noexcept
+	{ return ( feat == AdditionalFeatures::VirtualDataTables ); };
+
+	void DriverArchitectureATMDS3::UpdateVirtualTableMemory( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
+	{
+		auto			it		  = std::find_if( di.GetTableDefinitions().begin(), di.GetTableDefinitions().end(),
+												  [ & ]( const DriverInfo::TableDefinition& td )
+												  { return ( td.m_ID == ( uint8_t ) ATMDS3::TableID::SONG ); } );
+		const auto		song_list = it->m_Address;
+		const auto		song_cols = it->m_ColumnCount;
+		const auto		sa		  = di.GetMusicData().m_Sequence00Address;
+		char			tmp[ 256 ], ts[ 256 ];
+
+		ATMDS3TrackCmd	tcmd;
+		ATMDS3SectorCmd scmd;
+		auto&			tate = di.GetAuxilaryDataCollection().GetTableText();
+
+		// alway re-initialize sequence usage counter, as we have to update them anyways
+		// to keep track if a sequence was already processed.
+		m_SequenceUsage.resize( di.GetMusicData().m_SequenceCount, 0 );
+
+		// parse all songs, all tracks, all used sequences …
+		for ( int song = 0; song < 4; song++ ) {
+			const auto track_pointers = song_list + ( song_cols * song );
+			for ( int track = 0; track < 3; track++ ) {
+				// use the song track data pointer to retrieve the track address
+				const auto tp = mem.GetWord( track_pointers + 2 * track );
+				// then get the track into easily accessible local mem
+				mem.GetData( tp, tmp, 256 );
+
+				// parse one track only regarding commands, but increment sequence usage count!
+				for ( int pos = 0, trow = 0; pos < 256; pos++ ) {
+					const uint8_t T = tmp[ pos ];
+					// SPD command?
+					if ( ( T > 0x60u ) && ( T < 0x80u ) ) tcmd.set( ATMDS3_CMD::uses_S, T & 0x1f );
+					// VOL command?
+					if ( ( T > 0xe0u ) && ( T < 0xf0u ) ) tcmd.set( ATMDS3_CMD::uses_V, T & 0x0f );
+					// Sector
+					if ( T < 0x60u ) {
+						// find rowCmd, as row is finished with a sector id appearing - or push the new command
+						if ( tcmd.m_c0 > 0 ) {
+							auto id = m_TrackEventDef.GetTrackCommandIndex( tcmd );
+							if ( id < 0 ) {
+								m_TrackEventDef.m_OrderCommands.push_back( tcmd );
+								tate.SetText( int( ATMDS3::TableID::TRACK_CMD ),
+											  m_TrackEventDef.m_OrderCommands.size() - 1,
+											  std::format( "{:s} - {}@{}", ( std::string ) tcmd, track, trow ) );
+							} else {
+								const auto& os = tate.GetText( int( ATMDS3::TableID::TRACK_CMD ), id );
+								std::smatch ma;
+								std::regex_match( os, ma, std::regex{ std::format( "{}@", track ) } );
+								tate.SetText( int( ATMDS3::TableID::TRACK_CMD ), id,
+											  ma.ready() ? std::format( "{:s},@{}", os, trow )
+														 : std::format( "{:s}, {}@{}", os, track, trow ) );
+							}
+							tcmd = {};
+						}
+						// now, parse the sector in case it wasn't encountered, before …
+						if ( m_SequenceUsage.at( T ) == 0 ) {
+							mem.GetData( sa + ( 0x100 * T ), ts, 256 );
+							for ( int sr{}, sp{}; sp < 256; sp++ ) {
+								const uint8_t S = ts[ sp ];
+								if ( S < 0x60u || S >= 0xfcu ) // row-end
+								{ // row-end always makes a command "finished" - find or insert.
+									if ( scmd.m_Uses != ATMDS3_CMD::none ) {
+										auto it = std::find( m_SectorEventDef.m_SequenceCommands.begin(),
+															 m_SectorEventDef.m_SequenceCommands.end(), scmd );
+										if ( it == m_SectorEventDef.m_SequenceCommands.end() ) {
+											m_SectorEventDef.m_SequenceCommands.push_back( scmd );
+											tate.SetText( int( ATMDS3::TableID::SECTOR_CMD ),
+														  m_SectorEventDef.m_SequenceCommands.size() - 1,
+														  std::format( "{:s} - {}@{}", ( std::string ) scmd, T, sr ) );
+										} else {
+											const auto	id = it - m_SectorEventDef.m_SequenceCommands.begin();
+											const auto& os = tate.GetText( int( ATMDS3::TableID::SECTOR_CMD ), id );
+											std::smatch ma;
+											std::regex_match( os, ma, std::regex{ std::format( "{}@", T ) } );
+											tate.SetText( int( ATMDS3::TableID::SECTOR_CMD ), id,
+														  ma.ready() ? std::format( "{:s},@{}", os, sr )
+																	 : std::format( "{:s}, {}@{}", os, T, sr ) );
+										}
+										scmd.clear();
+									}
+									sr++;					 // increment row (why?)
+									if ( S == 0xffu ) break; // end of sequence marker?
+								} else if ( S < 0x80u ) {	 // glide table index and target note
+									scmd.set( ATMDS3_CMD::uses_G, S & 0x1f );
+									scmd.set( ATMDS3_CMD::none, ts[ ++sp ] );
+									// after the glide-fx, sp points to the respective note
+								} else if ( S == 0xf6u ) scmd.set( ATMDS3_CMD::uses_FP, ts[ ++sp ] );
+								else if ( S == 0xf7u ) scmd.set( ATMDS3_CMD::uses_PP, ts[ ++sp ] );
+								else if ( S == 0xf8u ) scmd.set( ATMDS3_CMD::uses_FF, ts[ ++sp ] );
+								else if ( S == 0xf9u ) scmd.set( ATMDS3_CMD::uses_SR, ts[ ++sp ] );
+								else if ( S == 0xfau ) scmd.set( ATMDS3_CMD::uses_AD, ts[ ++sp ] );
+								// all other commands are single byte, thus we can ignore them.
+							}
+						}
+						m_SequenceUsage[ T ]++;
+						trow++;
+					}
+					// Song/Jump/Stop
+					if ( T >= 0xF0u ) break;
+				}
+			}
+		}
+		// Command Tables sollten nun vollständig gebaut sein ... also übertragen.
+		const auto& td = di.GetTableDefinitions();
+		for ( const auto& t: td ) {
+			auto SET = [ & ]( unsigned inAddress, const void* inSourceBuffer, unsigned inSourceBufferCount,
+							  unsigned inElementSize )
+			{
+				if ( inSourceBufferCount > 0 )
+					mem.SetData( inAddress, inSourceBuffer, inSourceBufferCount * inElementSize );
+				else mem.Set( inAddress, 0, t.m_RowCount * t.m_ColumnCount );
+			};
+			if ( t.m_ID == static_cast< uint8_t >( ATMDS3::TableID::TRACK_CMD ) )
+				SET( t.m_Address, m_TrackEventDef.m_OrderCommands.data(), m_TrackEventDef.m_OrderCommands.size(),
+					 sizeof( ATMDS3TrackCmd ) );
+			else if ( t.m_ID == static_cast< uint8_t >( ATMDS3::TableID::SECTOR_CMD ) )
+				SET( t.m_Address, m_SectorEventDef.m_SequenceCommands.data(),
+					 m_SectorEventDef.m_SequenceCommands.size(), sizeof( ATMDS3SectorCmd ) );
+		}
+	}
+
 	std::vector< int >
 	DriverArchitectureATMDS3::GetSequenceUsageCount( const DriverInfo&						   di,
 													 const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
-		auto&			   md = di.GetMusicData();
-		std::vector< int > res( md.m_SequenceCount, 0 );
-		uint16_t		   t0 = md.m_OrderListTrack1Address;
-		for ( int s = 0; s < 4; s++ )
-			for ( int t = 0; t < md.m_TrackCount; ++t )
-				for ( int l = 0; l < 256; ++l )
-					if ( auto b = mem[ t0 + 256 * ( s * md.m_TrackCount + t ) + l ]; b < md.m_SequenceCount )
-						res[ b ]++;
-					else if ( b >= 0xfe ) l = 255; // end this track
-		return res;
+		if ( m_SequenceUsage.empty() ) {
+			// this should not happen, but the code pre-existed anyways
+			auto&			   md = di.GetMusicData();
+			std::vector< int > res( md.m_SequenceCount, 0 );
+			auto			   it = std::find_if( di.GetTableDefinitions().begin(), di.GetTableDefinitions().end(),
+												  [ & ]( const DriverInfo::TableDefinition& td )
+												  { return ( td.m_ID == ( uint8_t ) ATMDS3::TableID::SONG ); } );
+			const auto		   song_list = it->m_Address;
+			uint8_t			   tmp[ 256 ];
+			for ( int song = 0; song < 4; song++ ) {
+				const auto track_pointers = song_list + 8 * song;
+				for ( int track = 0; track < 3; track++ ) {
+					// use the song track data pointer to retrieve the track address
+					const auto tp = mem.GetWord( track_pointers + 2 * track );
+					mem.GetData( tp, tmp, 256 );
+					for ( int pos = 0; pos < 256; pos++ ) {
+						// Sector → reset row command
+						if ( tmp[ pos ] < 0x60u ) res[ tmp[ pos ] ]++;
+						else if ( tmp[ pos ] >= 0xf0 ) pos = 255;
+					}
+				}
+			}
+			return res;
+		} else return m_SequenceUsage;
 	}
 
 	uint16_t
 	DriverArchitectureATMDS3::GetEndOfMusicDataAddress( const DriverInfo&						  di,
 														const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
-		return 0xb4c0; // in case the sequence pointer tables are located in editor layout, they're behind the last seq
+		return 0xb4c0; // in case the sequence pointer tables are located in editor layout, they're behind the
+					   // last seq
 	}
 
 	uint16_t DriverArchitectureATMDS3::GetSequenceLength( uint8_t inSequenceIndex, const DriverInfo& di,
