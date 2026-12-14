@@ -143,30 +143,32 @@ namespace Editor
 
 		// This is true in case there is no "loop" sentinel active as parameter
 		// and the payload value itself is in Range and not a Sentinel.
-		bool	HasPayload( int inIndex ) const { return m_EventDef.HasPayload( m_Events[ inIndex ] ); }
-		bool	HasCommand( int inIndex ) const { return m_EventDef.HasCommand( m_Events[ inIndex ] ); }
-		bool	HasParameter( int inIndex ) const { return m_EventDef.HasParameter( m_Events[ inIndex ] ); }
+		bool		 HasPayload( int inIndex ) const { return m_EventDef.HasPayload( m_Events[ inIndex ] ); }
+		bool		 HasCommand( int inIndex ) const { return m_EventDef.HasCommand( m_Events[ inIndex ] ); }
+		bool		 HasParameter( int inIndex ) const { return m_EventDef.HasParameter( m_Events[ inIndex ] ); }
 
-		// Before reading the payload, you should actually check it is a payload.
-		// Otherwise you might not be able to distinguish the returned value from a Sentinel.
-		uint8_t GetPayload( int inIndex ) const
-		{ return m_Events[ inIndex ].m_Payload - m_EventDef.m_Payload.m_Value.m_Offset; }
-		uint8_t GetCommand( int inIndex ) const
-		{ return m_Events[ inIndex ].m_Command - m_EventDef.m_Command.m_Value.m_Offset; }
-		uint8_t GetParameter( int inIndex ) const
-		{ return m_Events[ inIndex ].m_Param - m_EventDef.m_Param.m_Value.m_Offset; }
+		// The following functions directly return the data associated.  So that value returned may be
+		// a sentinel's byte value, or a data value with offset applied.
+		uint8_t		 GetPayload( int inIndex ) const { return m_Events[ inIndex ].m_Payload; }
+		uint8_t		 GetCommand( int inIndex ) const { return m_Events[ inIndex ].m_Command; }
+		uint8_t		 GetParameter( int inIndex ) const { return m_Events[ inIndex ].m_Param; }
+		// The direct setters should be used with extreme caution! But it is very useful in case the architecture's
+		// sentinels defined match the packed byte stream sentinels, therefore exposed interface.
+		uint8_t		 SetPayload( int inIndex, uint8_t inVal ) const { return m_Events[ inIndex ].m_Payload = inVal; }
+		uint8_t		 SetCommand( int inIndex, uint8_t inVal ) const { return m_Events[ inIndex ].m_Command = inVal; }
+		uint8_t		 SetParameter( int inIndex, uint8_t inVal ) const { return m_Events[ inIndex ].m_Param = inVal; }
 
-		// Get the type of sentinel an Event contains at the specified semantic
+		// Get / Set the type of sentinel an Event contains at the specified semantic
 		// … also returns SentinelType::NoSentinel in case there is none.
 		SentinelType GetSentinel( int inIndex, Semantic sem ) const noexcept
 		{ return m_EventDef.WhichSentinel( f( inIndex, sem ), d( sem ) ); }
-
 		void SetSentinel( int inIndex, SentinelType t, Semantic s ) noexcept
 		{ r( inIndex, s ) = d( s ).m_Sentinels.GetSentinel( t ); }
 
-		int	 GetValue( int inIndex, Semantic s ) const noexcept { return f( inIndex, s ) - GetOffset( s ); }
+		uint8_t GetValue( int inIndex, Semantic s ) const noexcept { return f( inIndex, s ) - GetOffset( s ); }
 		void SetValue( uint8_t value, int inIndex, Semantic s ) noexcept { r( inIndex, s ) = value + GetOffset( s ); }
 
+		// retrieve value information
 		uint8_t		GetMinimum( Semantic s ) const noexcept { return m_EventDef.GetMinimum( s ); }
 		uint8_t		GetMaximum( Semantic s ) const noexcept { return m_EventDef.GetMaximum( s ); }
 		uint8_t		GetOffset( Semantic s ) const noexcept { return m_EventDef.GetOffset( s ); }

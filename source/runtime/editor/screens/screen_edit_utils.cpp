@@ -15,11 +15,17 @@ namespace Editor
 {
 	namespace ScreenEditUtils
 	{
-		void PrepareSequenceData( const Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory )
+		void PrepareSequenceData( Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory )
 		{
 			FOUNDATION_ASSERT( inCPUMemory.IsLocked() );
 
 			if ( inDriverInfo.IsValid() ) {
+				// This is the first call ever done to data of a loaded tune.
+				// It should be the place to initialize new architectural data.
+				auto da = inDriverInfo.GetDriverArchitecture();
+				if ( da->Supports( IDriverArchitecture::AdditionalFeatures::VirtualDataTables ) )
+					da->UpdateVirtualTableMemory( inDriverInfo, inCPUMemory );
+
 				// Find highest used sequence index
 				const unsigned char highest_sequence_index =
 					DriverUtils::GetHighestSequenceIndexUsed( inDriverInfo, inCPUMemory );
@@ -70,6 +76,7 @@ namespace Editor
 			const unsigned short		 order_list_data_size = music_data.m_OrderListSize;
 			const unsigned char song_count = inDriverInfo.GetAuxilaryDataCollection().GetSongs().GetSongCount();
 
+			// this should work for most editors in "editor layout"
 			for ( int i = 0; i < music_data.m_TrackCount * song_count; ++i ) {
 				const unsigned short order_list_data_address =
 					music_data.m_OrderListTrack1Address + i * order_list_data_size;

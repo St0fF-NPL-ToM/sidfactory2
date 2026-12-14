@@ -780,24 +780,31 @@ namespace Emulation
 
 			if ( !error ) {
 				// multi-speed calls
-				const auto				   cycle_diff = m_CyclesPerFrame / m_CallsPerFrame;
+				const auto		   cycle_diff = m_CyclesPerFrame / m_CallsPerFrame;
 				// I believe, we'll have to step the internal cycle-counter to the required
 				// value, then execute the driver's update again - and repeat until done.
-				std::vector< std::string > cyc( Editor::MAX_MULTISPEED_CPF );
-				for ( unsigned i{ 0 }, j = m_CallsPerFrame; j > 0; ++i, --j ) {
-					if ( i ) m_CPU->CycleCounterSetCurrent( last_cycles = i * cycle_diff );
-
+				std::vector< int > cyc( Editor::MAX_MULTISPEED_CPF );
+				for ( unsigned i{ 0 }, j = m_CallsPerFrame; j > 0 && !error; ++i, --j ) {
+					if ( i ) // do not update current cycles on first frame call
+					{
+						auto st = i * cycle_diff; // simply delay a 2nd call in case other init
+						if ( i == 1 && m_CPU->CycleCounterGetCurrent() > st ) // funcs have already
+							st = m_CPU->CycleCounterGetCurrent();			  // wasted cycles.
+						m_CPU->CycleCounterSetCurrent( last_cycles = st );
+					}
 					frameCapture.Capture( GetAddressFromActionType( ActionType::Update ), 0 );
-					cyc[ i ]	= std::format( "{:d}", m_CPU->CycleCounterGetCurrent() - last_cycles );
+					cyc[ i ]	= m_CPU->CycleCounterGetCurrent() - last_cycles;
 					last_cycles = m_CPU->CycleCounterGetCurrent();
 					error		= frameCapture.IsMaxCycleCountReached();
 
 					if ( m_PostUpdateCallback ) m_PostUpdateCallback( m_Memory );
 				}
-
-				std::cout << "Update: (";
-				for ( unsigned i{}; i < m_CallsPerFrame; ++i ) std::cout << ( i == 0 ? " " : ", " ) << cyc[ i ];
-				std::cout << ") cycles.\n";
+				if ( m_Verbosity ) {
+					std::cout << "Update: (";
+					for ( unsigned i{}; i < m_CallsPerFrame; ++i )
+						std::cout << ( i == 0 ? " " : ", " ) << std::format( "{:d}", cyc[ i ] );
+					std::cout << ") cycles.\n";
+				}
 			}
 
 			if ( !error ) {

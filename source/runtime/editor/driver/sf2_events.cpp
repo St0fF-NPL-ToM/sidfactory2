@@ -159,8 +159,8 @@ namespace Editor
 		return { m_PackedSize, m_Length };
 	}
 
-	EventsPackedRowPos
-	SF2_OrderEvent::GetNextIndexPackedPosition( int inIndex, uint8_t* m_Data, uint16_t m_PackedSize ) const noexcept
+	EventsPackedRowPos SF2_OrderEvent::GetNextIndexPackedPosition( int inOrder, int inIndex, uint8_t* m_Data,
+																   uint16_t m_PackedSize ) const noexcept
 	{
 		int			  count		= 0;
 		unsigned char transpose = 0;
@@ -382,7 +382,7 @@ namespace Editor
 		return true;
 	}
 
-	EventsPackedRowPos SF2_SequenceEvent::GetNextIndexPackedPosition( int	   inEventPosition,
+	EventsPackedRowPos SF2_SequenceEvent::GetNextIndexPackedPosition( int inSequence, int inEventPosition,
 																	  uint8_t* m_Data,
 																	  uint16_t m_PackedSize ) const noexcept
 	{

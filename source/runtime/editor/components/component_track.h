@@ -360,9 +360,6 @@ namespace Editor
 		std::vector< Utility::KeyHook< bool( KeyHookContext& ) > > m_KeyHooks;
 
 		static const int										   page_up_down_step = 16;
-
-		static std::string										   ms_NotesSharp[ 12 ];
-		static std::string										   ms_NotesFlat[ 12 ];
 	};
 
 

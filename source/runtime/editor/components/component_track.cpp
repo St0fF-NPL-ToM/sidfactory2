@@ -26,7 +26,7 @@
 #include "utils/keyhookstore.h"
 #include "utils/usercolors.h"
 
-#include <string>
+#include <format>
 #include "foundation/base/assert.h"
 #include "utils/logging.h"
 
@@ -35,15 +35,9 @@ using namespace Utility;
 
 namespace Editor
 {
-	std::string ComponentTrack::ms_NotesSharp[ 12 ] = { "C-", "C#", "D-", "D#", "E-", "F-",
-														"F#", "G-", "G#", "A-", "A#", "B-" };
-
-	std::string ComponentTrack::ms_NotesFlat[ 12 ]	= { "C-", "Db", "D-", "Eb", "E-", "F-",
-														"Gb", "G-", "Ab", "A-", "Bb", "B-" };
-
-	int			GetSequenceLength( std::vector< std::shared_ptr< DataSourceSequence > >& inDataSourceSequenceList,
-								   unsigned char										 inSequenceIndex,
-								   int													 inFallbackReturnSize )
+	int GetSequenceLength( std::vector< std::shared_ptr< DataSourceSequence > >& inDataSourceSequenceList,
+						   unsigned char										 inSequenceIndex,
+						   int													 inFallbackReturnSize )
 	{
 		if ( inSequenceIndex < MAX_SEQUENCE_COUNT ) return inDataSourceSequenceList[ inSequenceIndex ]->GetLength();
 
@@ -386,7 +380,7 @@ namespace Editor
 				{
 					{
 						const std::shared_ptr< DataSourceSequence >& sequence =
-							m_DataSourceSequenceList[ m_DataSourceOrderList->GetPayload( orderlist_index ) ];
+							m_DataSourceSequenceList[ m_DataSourceOrderList->GetSequenceId( orderlist_index ) ];
 
 						for ( unsigned int i = 0; i < sequence_index; ++i )
 							if ( sequence->HasParameter( i ) ) // sequence parameters are instruments / tie
@@ -401,7 +395,7 @@ namespace Editor
 							--orderlist_index_highligh_check;
 
 							const std::shared_ptr< DataSourceSequence >& sequence =
-								m_DataSourceSequenceList[ m_DataSourceOrderList->GetPayload( orderlist_index ) ];
+								m_DataSourceSequenceList[ m_DataSourceOrderList->GetSequenceId( orderlist_index ) ];
 
 							if ( sequence->GetLength() > 0 ) {
 								for ( int i = static_cast< int >( sequence->GetLength() ); i >= 0; --i ) {
@@ -967,7 +961,7 @@ namespace Editor
 		const auto cmd			  = inSequence->GetSentinel( inSequenceIndex, Semantic::Command );
 		const auto val			  = inSequence->GetSentinel( inSequenceIndex, Semantic::Payload );
 
-		if ( par == SentinelType::NoSentinel ) ioCurrentInstrument = inSequence->GetParameter( inSequenceIndex );
+		if ( par == SentinelType::NoSentinel ) ioCurrentInstrument = inSequence->GetValue( inSequenceIndex, Semantic::Parameter );
 
 		const bool	is_selected_instrument = m_EditState.IsSelectedInstrument( ioCurrentInstrument );
 		const bool	is_selected_command = cmd == SentinelType::NoSentinel
@@ -1046,20 +1040,17 @@ namespace Editor
 													  : inColors.m_NoteValueSelectedHighlight )
 									: ( inIsFocusLine ? inColors.m_NoteValueFocusLine : inColors.m_NoteValue ) ) );
 
-			int transposed_note = ( *inSequence )[ inSequenceIndex ].m_Payload + inTransposition;
-			if ( val == SentinelType::NoSentinel && transposed_note >= 0x01 && transposed_note < 0x60 ) {
-				unsigned char note	 = static_cast< unsigned char >( transposed_note % 12 );
-				unsigned char octave = static_cast< unsigned char >( transposed_note / 12 );
-
-				const AuxilaryDataEditingPreferences::NotationMode notation_mode =
-					m_AuxilaryDataPlayMarkers.GetEditingPreferences().GetNotationMode();
-
-				const std::string& note_string =
-					( notation_mode == AuxilaryDataEditingPreferences::NotationMode::Sharp )
-						? ComponentTrack::ms_NotesSharp[ note ]
-						: ComponentTrack::ms_NotesFlat[ note ];
-
-				m_TextField->Print( note_pos, value, note_string + std::to_string( octave ) );
+			int transposed_note = /* this is fixing SF2's focus on own design */
+				inSequence->GetValue( inSequenceIndex, Semantic::Payload ) + inTransposition;
+			if ( val == SentinelType::NoSentinel && transposed_note <= 0x60 ) {
+				// build payload
+				const auto note	 = transposed_note % 12;
+				const auto oct	 = transposed_note / 12;
+				const auto sharp = m_AuxilaryDataPlayMarkers.GetEditingPreferences().GetNotationMode()
+								   == AuxilaryDataEditingPreferences::NotationMode::Sharp;
+				m_TextField->Print(
+					note_pos, value,
+					std::format( "{:s}{:1d}", ( sharp ? ms_NotesSharp[ note ] : ms_NotesFlat[ note ] ), oct ) );
 			} else {
 				auto txt = inSequence->GetSentinelText( val, Semantic::Payload );
 				m_TextField->Print( note_pos,

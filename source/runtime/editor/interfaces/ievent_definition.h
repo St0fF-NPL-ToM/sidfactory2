@@ -178,7 +178,7 @@ namespace Editor
 
 		virtual EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept = 0;
 		virtual EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept	   = 0;
-		virtual EventsPackedRowPos GetNextIndexPackedPosition( int inIndex, uint8_t* inData,
+		virtual EventsPackedRowPos GetNextIndexPackedPosition( int inId, int inIndex, uint8_t* inData,
 															   uint16_t inDataSize ) const noexcept				   = 0;
 		virtual bool MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) const noexcept
 		{ return true; }

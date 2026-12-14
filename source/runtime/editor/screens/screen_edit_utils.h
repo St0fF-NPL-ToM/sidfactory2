@@ -20,7 +20,7 @@ namespace Editor
 
 	namespace ScreenEditUtils
 	{
-		void PrepareSequenceData( const Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory );
+		void PrepareSequenceData( Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory );
 		void PrepareSequencePointers( const Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory );
 		void PrepareAllOrderListsDataSources(
 			const Editor::DriverInfo& inDriverInfo, const Editor::DriverState& inDriverState,

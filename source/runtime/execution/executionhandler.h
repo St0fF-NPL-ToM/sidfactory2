@@ -255,6 +255,7 @@ namespace Emulation
 		float								  m_OutputGain;
 		OutputDevice						  m_OutputDevice;
 		bool								  m_SkipSIDSimulation;
+		bool								  m_Verbosity{ false };
 	};
 } // namespace Emulation
 

@@ -36,16 +36,18 @@ namespace Editor
 	class IDriverArchitecture
 	{
 	  public:
+		enum class AdditionalFeatures { VirtualDataTables };
+
 		struct PlayMarkerInfo
 		{
-			unsigned char m_OrderListIndex;		// position in order list
-			unsigned char m_CurrentSequence;	//
-			unsigned char m_CurrentTranspose;	// Order Readings …
-			unsigned char m_SequenceIndex;		// position inside sequence
+			unsigned char m_OrderListIndex;	  // position in order list
+			unsigned char m_CurrentSequence;  //
+			unsigned char m_CurrentTranspose; // Order Readings …
+			unsigned char m_SequenceIndex;	  // position inside sequence
 			unsigned char m_CurrentSequenceEventDuration;
-			unsigned char m_TickCounters;		// do they count up or down?
-			unsigned char m_NextInstrumentAddress;	// rather an index, I think.
-			bool		  m_SequenceInUse;		// I don't understand
+			unsigned char m_TickCounters;		   // do they count up or down?
+			unsigned char m_NextInstrumentAddress; // rather an index, I think.
+			bool		  m_SequenceInUse;		   // I don't understand
 		};
 		// This way a derived CTor can do the Event-Description init. See SF2 arch for details.
 		IDriverArchitecture( IEventDefinition* inOrderDef, IEventDefinition* inSeqDef )
@@ -63,6 +65,12 @@ namespace Editor
 		virtual void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
 												 CPU*							inCPUMemory,
 												 const DriverInfo&				inDriverInfo ) = 0;
+
+		// enhancement to the original interface
+		virtual bool Supports( AdditionalFeatures feat ) const noexcept { return false; }
+
+		// this function is for drivers needing virtual tables in editor space to be SF2-compliant
+		virtual void UpdateVirtualTableMemory( DriverInfo&, Emulation::CPUMemory& ) noexcept {}
 
 		// Driver Utility architectural functionality:
 		// → all these functions operate on driver byte data, so they are certainly driver_arch_dependent …
