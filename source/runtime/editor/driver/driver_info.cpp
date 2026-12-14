@@ -1,5 +1,6 @@
 #include "runtime/editor/driver/driver_info.h"
-#include "runtime/editor/atmds/driver_arch_atmds3.h"
+#include "runtime/editor/atmds/V3/driver_arch_atmds3.h"
+#include "runtime/editor/atmds/V4/driver_arch_atmds4.h"
 #include "runtime/editor/auxilarydata/auxilary_data_collection.h"
 #include "runtime/editor/driver/driver_architecture_sidfactory2.h"
 #include "runtime/editor/interfaces/idriver_architecture.h"

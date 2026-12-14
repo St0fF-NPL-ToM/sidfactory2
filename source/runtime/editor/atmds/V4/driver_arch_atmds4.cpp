@@ -58,8 +58,8 @@ namespace Editor
 		std::map< int, int > rowStarts;
 		bool				 trpC{ true }; // always tell SF2 to start with TRP #0
 		rowStarts[ 0 ] = 0;
-		EventsUnpackResult r{ .m_LastCommandSet	  = 0xff, // no cmds in the orders, 0-bias for transpose
-							  .m_LastParameterSet = ( uint8_t ) m_Param.m_Value.m_Offset };
+		EventsUnpackResult r{ .m_LastParameterSet = ( uint8_t ) m_Param.m_Value.m_Offset,
+							  .m_LastCommandSet	  = 0xff }; // no cmds in the orders, 0-bias for transpose
 
 		do {
 			uint8_t C = str[ pos++ ];
@@ -98,7 +98,7 @@ namespace Editor
 			auto C = m_Data[ pos++ ];
 			if ( C > 0x7f ) { // all commands are no sectors. But may be ends…
 				if ( C < 0xfe ) {
-					// Transpose command - I'm not sure to trust C++ uint8 math, though …
+					// Transpose command
 					trp = uint8_t( C - m_Param.m_Value.m_Offset );
 				} else { // End Of Order markers …
 					// End Song:
@@ -429,7 +429,7 @@ namespace Editor
 		const auto SI = m_SequenceInfo.at( inSequence );
 		// only packed sequence infos are complete - otherwise that sequence was in error state
 		if ( SI.packable == SI::Packed ) {
-			;
+            EventsPackedRowPos r;
 			;
 		}
 		unsigned row{};
@@ -442,18 +442,24 @@ namespace Editor
 	bool ATMDS4SequenceEvents::MayPushData( IDataSourceEvents& s, const DriverInfo& di,
 											const DriverState& ds ) const noexcept
 	{
-		// TODO: test driver for current playback position. Sequence interpretation will fail if changes are applied
-		// while reading behind the point of insertion. Orders may jump, but normally, if inserting orders, playback
-		// is disabled.
+		// Test driver for current playback position. Sequence interpretation will fail if changes are applied while
+		// reading behind the point of insertion. Orders may jump, but normally, if inserting orders, playback is
+		// disabled.
 		if ( ( s.GetSourceAddress() < ATMDS_4::mem_orderspace ) // check it is a sequence address
 			 && ( ds.GetPlayState() == DriverState::PlayState::Playing ) )
 		{
 			const auto& dc = di.GetDriverCommon();
+			const auto	id = s.GetId();
+			const auto	sc = di.GetMusicData().m_SequenceCount;
 			// check all tracks, if they're currently processing this sequence
 			for ( int i = 0; i < 4; ++i )
-				if ( s.Peek( dc.m_CurrentSequenceAddress + 7 * i ) == s.GetId() ) return false;
-            // The sequence is not currently processed - we can update sequence data as well as sequence info data.
-            di.GetMusicDataMetaDataEmulationAddresses();
+				if ( s.Peek( dc.m_CurrentSequenceAddress + 7 * i ) == id ) return false;
+			// The sequence is not currently processed - we can update sequence data as well as sequence info data.
+			s.Poke( ATMDS_4::table_sequence_info_addr + id, m_SequenceInfo[ id ].size );
+			s.Poke( ATMDS_4::table_sequence_info_addr + id + sc,
+					( m_SequenceInfo[ id ].minDur & 0x1f ) | ( m_SequenceInfo[ id ].insBank & 0x20 ) );
+			s.Poke( ATMDS_4::table_sequence_info_addr + id + 2 * sc, m_SequenceInfo[ id ].baseFrq );
+			s.Poke( ATMDS_4::table_sequence_info_addr + id + 3 * sc, m_SequenceInfo[ id ].baseCmd );
 		}
 		return true;
 	}
@@ -515,12 +521,6 @@ namespace Editor
 			}
 		}
 	}
-
-	int DriverArchitectureATMDS4::GetTrackCommandIndex( const ATMDS4TrackCmd& cmd ) const noexcept
-	{ return m_TrackEventDef.GetTrackCommandIndex( cmd ); }
-
-	int DriverArchitectureATMDS4::GetSectorCommandIndex( const ATMDS4SectorCmd& cmd ) const noexcept
-	{ return m_SectorEventDef.GetSectorCommandIndex( cmd ); }
 
 
 	std::vector< uint16_t >

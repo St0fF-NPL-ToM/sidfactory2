@@ -9,33 +9,5 @@
 ]]
 cmake_minimum_required( VERSION 4.2 )
 
-target_include_directories( SIDFactoryII PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} )
-set( HEADERS
-    driver_arch_atmds3.h
-    ATMDS3_Constants.h
-)
-set( SOURCES
-    driver_arch_atmds3.cpp
-)
-set( DRV AcidPlayer-3.2.26.asm )
-set( DRV_HDRS
-    ATMDS3_data.asm
-    ATMDS3_datahelfer.asm
-    ATPLR-3.2-26.asm
-    SF2_driverBase.asm
-)
-set( OTHERS ${DRV} ${DVR_HDRS} )
-target_sources( SIDFactoryII PRIVATE ${SOURCES} )
-target_sources( SIDFactoryII PRIVATE FILE_SET headers TYPE HEADERS FILES ${HEADERS} )
-target_sources( SIDFactoryII PRIVATE FILE_SET resources TYPE HEADERS FILES ${OTHERS} )
-
-if ( Java_JAVA_EXECUTABLE AND KICKASSEMBLER_JAR )
-# Additional targets here: the Driver itself!
-    add_kick_target( ATMDS3_Driver MAIN_SOURCE ${DRV} OUTPUT_NAME "AcidPlayer-3.2.26.prg"
-        INCLUDES ${DRV_HDRS} ATMDS3_Constants.h
-        DEST_DIR "${CMAKE_SOURCE_DIR}/resources/drivers"
-        DEPENDENT_TARGETS SIDFactoryII
-    )
-else()
-    Msg( WARN "\nATMDS-3.2-Driver is not being built!\n\n" )
-endif()
+add_subdirectory( V3 )
+add_subdirectory( V4 )

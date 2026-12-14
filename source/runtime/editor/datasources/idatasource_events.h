@@ -185,6 +185,7 @@ namespace Editor
 		// Needed by helper functions:
 		// → access to the emulated memory for making sure, the driver is not destabilized …
 		uint8_t		Peek( uint16_t inAddress ) const noexcept { return m_CPUMemory->GetByte( inAddress ); }
+		void		Poke( uint16_t inAddress, uint8_t inValue ) noexcept { m_CPUMemory->SetByte( inAddress, inValue ); }
 		// → access to the internal data store
 		uint8_t		GetData( int index ) const noexcept { return m_Data[ index ]; }
 		int			GetDataSize() const noexcept { return m_DataSize; }

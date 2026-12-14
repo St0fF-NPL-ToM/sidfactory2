@@ -36,10 +36,12 @@ namespace Editor
 		bool	 m_PackingErrorState;
 	};
 
+	// interpretation of m_Results depends on derived type of IDataSourceEvents queried
 	struct EventsPackedRowPos
 	{
 		bool	m_IsValid, m_NextIsEnd;
-		uint8_t m_Results[ 4 ];
+		uint8_t m_Index,	// OrderLists: Sequence,CurrentTranspose
+			m_Results[ 3 ]; // Sequences: RemainingTicks,CurrentDurationValue,CurrentInstrument
 	};
 
 
