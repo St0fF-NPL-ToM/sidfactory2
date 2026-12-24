@@ -12,8 +12,10 @@ cmake_minimum_required( VERSION 4.2 )
 set( DRV_TGT ATMDS4_Driver )
 
 target_include_directories( SIDFactoryII PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} )
-set( HEADERS
-    ATMDS4_const.h
+set( CONST
+    ATMDS_4-const.h
+)
+set( HEADERS ${CONST}
     driver_arch_atmds4.h
 )
 set( SOURCES
@@ -34,7 +36,7 @@ if ( Java_JAVA_EXECUTABLE AND KICKASSEMBLER_JAR AND DRV )
 # Additional targets here: the Driver itself!
     cmake_path( REPLACE_EXTENSION DRV LAST_ONLY "prg" OUTPUT_VARIABLE DRV_PRG )
     add_kick_target( ${DRV_TGT} MAIN_SOURCE ${DRV} OUTPUT_NAME ${DRV_PRG}
-        INCLUDES ${DRV_HDRS} ATMDS4_const.h
+        INCLUDES ${DRV_HDRS} CPP_INCL "${CONST}" CPP_NS "ATMDS_4"
         LIBDIRS ${SF2_DRIVER_LIBS} DEFINES ASSEMBLE_SF2_DRIVER
         DEST_DIR "${CMAKE_SOURCE_DIR}/resources/drivers"
         DEPENDENT_TARGETS SIDFactoryII

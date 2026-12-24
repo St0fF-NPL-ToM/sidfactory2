@@ -53,6 +53,8 @@ namespace Editor
 
 		bool Supports( AdditionalFeatures feat ) const noexcept override;
 		void UpdateVirtualTableMemory( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
+		virtual bool			InitializeEmpty( CPU* inCPUMemory ) override;
+		virtual uint8_t			InitializeSong( CPU* inCPUMemory ) override;
 
 		std::vector< uint16_t > GetOrderListsLength( DRIVER_UTIL_PARAMS ) const noexcept override;
 		std::vector< int >		GetSequenceUsageCount( DRIVER_UTIL_PARAMS ) const noexcept override;

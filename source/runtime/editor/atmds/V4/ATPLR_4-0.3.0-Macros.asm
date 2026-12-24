@@ -162,7 +162,8 @@
     .const @st_pos_routed = route_STE + (st_pos - st_vall)
 }
 .macro produce_assembler_variables_second() {
-    .var cur = *
+	.const base = *
+    .var cur = base
 	.label @tg_addl					= cur++
 	.label @tg_addh					= cur++
 	.label @cum_in					= cur++
@@ -171,7 +172,7 @@
 	.label @ct_pos					= cur++
 	.label @ct_delay				= cur++
     // finally, update pc to jump over those variables.
-    *                               = cur + 21
+    .fill ( (cur + 21) - base ), 0
 }
 .macro InsertFreqTable()
 {

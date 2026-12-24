@@ -76,6 +76,7 @@ player_play:			jmp player_perform_play
 	:produce_assembler_variables_first()
 	.fill dataCount, 0
 	end_player_variables:
+	.memblock "ADSR Command"
 		/* ADSR Command Insert for reducing driver space requirements / unused space */
 		commandId_06:	tay					// I do not believe ADSR make sense on the Filter,
 						lda _params_c0,y	// although for creating some interesting override-
@@ -204,7 +205,10 @@ player_perform_init:	.break
 						lda song_table+3,y	// return multispeed-value in A (0=single)
 						rts
 #endif
-produce_assembler_variables_second()
+/*===========================================================================================================
+	Player - Variables: 4 Tracks mean all blocks are 28 Bytes - we've go too many and need to split up …   */
+	.memblock "Player Variables 2nd block"
+	produce_assembler_variables_second()
 /*===========================================================================================================
 	Play ... das Herz des Players - Spaghetti-Code vom Feinsten zur Wegoptimierung von Unterfunktionsaufrufen
 			 soweit möglich.
@@ -216,7 +220,7 @@ player_perform_play:
 	//	Die Voice Tracking Schleife ...
 	//	===============================
 	//
-	.memblock "Voice Engine - Tracking"
+	.memblock "Voice Engine - Tracking Pipeline: order advance"
 		player_loop_voices:
 		//
 		//	Orders = Tracks: 	00-7f .. Sequence
@@ -282,6 +286,7 @@ player_perform_play:
 		//	byte[1]:	sequence base initializer: [CMD_byte][3:frqId_3MSB][ins_bank][3:min_dur]
 		//	[byte[2]]:	command base id - only saved in case CMD_byte == 1
 		//
+		.memblock "Voice Engine - Tracking Pipeline: sequence late init"
 		seq_finish:		ldy seq_id,x			// 4←(26)
 						lda _seq_cmdbase,y		// 4	// init missing bases
 						sta seq_cmdbase,x		// 5
@@ -293,6 +298,7 @@ player_perform_play:
 		seq_rgi:		lda #E_interpret		// 2
 						bne seq_2As				//→(64)	[27B]
 
+		.memblock "Voice Engine - Tracking Pipeline: sequence quick prefetch"
 		seq_read:		// the phase of quick prefetch
 						ldy seq_id,x			// 4←(22)
 						lda _seq_lo,y			// 4
@@ -314,6 +320,7 @@ player_perform_play:
 						asl						// 2
 						bpl check_seq_interpret	// 2→(12)
 
+		.memblock "Voice Engine - Tracking Pipeline: sequence interpret firstrow"
 						ldy seq_id,x			// 4	// Do the actual sequence row caching the other
 						lda _seq_lo,y			// 4	// way around, so instrument init can be done
 						sta ptr_lo				// 3	// without wasting too many cycles.
@@ -343,6 +350,7 @@ player_perform_play:
 						beq tick_it				// 2→(24)
 						jmp seq_finish			//→(26)
 
+		.memblock "Voice Engine - Tracking Pipeline: sequence interpret"
 		seq_in_NoHR:	// NoHR options: - CMD/noCMD, Tie/Pause [64B]
 						cmp #$c0				//←(27)
 						bcc seq_in_NoHrCmd		// 2→(30)
@@ -408,7 +416,7 @@ player_perform_play:
 		seq_done:		and #0					// 2
 		seq_Astate:		sta cache_state,x		// 5←(61,67,73)→(49,50,58,66,67,73,75,78,79,81,82,91)
 
-	.memblock "Voice Engine - Ticking"
+	.memblock "Ticking Engine - per-voice dispatch"
 		//
 		// Ticking engine ticking over ...
 		// ===============================
@@ -479,7 +487,7 @@ player_perform_play:
 
 						cmp #1					// 2		// one tick before an event happens the HardRestart:
 						bne to_engines			// 2→(16)	// called the takedown-tick
-	.memblock "Voice Engine - Hard Restart + Takedown Tick"
+	.memblock "Voice Engine - Takedown Tick: HardRestart + OSC-Reset"
 		//	The TakedownTick is supposed to make sure the oscillator has its hull curve down.
 		//
 		//	To achieve this, there are multiple options. First off: the GAT bit must be cleared at
@@ -642,6 +650,7 @@ player_perform_play:
 			// So, actually, only command execution would be left to do. By this design it is also
 			// possible to exec commands on Attacks one tick earlier, while executing on pauses and
 			// tie notes exactly on tock.
+		.memblock "Voice Engine - Command processing"
 			st_test_command:
 						ldy nxt_cmd,x
 						bmi st_noCommand
@@ -698,7 +707,7 @@ player_perform_play:
 		commandId_18:
 		go_engines:		jmp play_engines
 
-	.memblock "Voice Engine - Tock"
+	.memblock "Voice Engine - Tock: note/pause start tick"
 		//
 		//	finally, make the cached values current! ==> !TOCK!
 		//	===============================================================
@@ -830,7 +839,7 @@ player_perform_play:
 		tock_RouteFlt:	sta flt_route
 		tock_NoUnfilter:
 	//	-------------------------------------------------------------------------------------------
-	.memblock "Voice Engines"
+	.memblock "Voice Modulators"
 		//	---------------------------------------------------------------------------------------
 		//	Instrumente spielen - der Kern der ganzen Geschichte ...
 		//	---------------------------------------------------------------------------------------
@@ -846,7 +855,8 @@ player_perform_play:
 						lda reset,x
 						beq	!+
 						jmp ctrl_table_done
-						// TableSweepA - Generator
+
+		.memblock "Voice Modulators: TableSweep generator"
 					!:	ldy st_pos,x           	// 4
 						beq st_disabled       	// 2→(7)
 
@@ -872,7 +882,7 @@ player_perform_play:
 						sta st_valh,x          	// 5=(44,63,76)    // Spike Alarm
 		st_disabled:   	// →(7,37,44,63,76)
 
-						// Triangle wave generator
+		.memblock "Voice Modulators: TriangleWave generator"
 						ldy tg_id,x             // 4    // Negativer index schaltet einfach ab.
 						bmi tg_disabled         // 2→(7)
 						lda tg_cnt,x            // 4
@@ -926,7 +936,7 @@ player_perform_play:
 						sta tg_dir,x            // 5→(71,72,80,82,83,85)
 		tg_disabled:    //→(7,30,49,71,72,80,82,83,85)
 
-						// einfache Kumulator-Engine
+		.memblock "Voice Modulators: Kumulator engine"
 						ldy cum_in,x			// zieht das Ergebnis einer Engine
 						bmi cum_disabled		// muss deshalb eine Route haben
 						clc
@@ -938,6 +948,7 @@ player_perform_play:
 						sta cum_hi,x
 		cum_disabled:
 
+		.memblock "Voice Modulators: Modificator routing"
 		//	---------------------------------------------------------------------------------------
 		// 	Modulator-Routing
 		// 	Die Ergebnisse der Modulatoren liegen direkt benachbart im Variablenspeicher.
@@ -956,7 +967,7 @@ player_perform_play:
 		mod_ignore:
 
 	//	-------------------------------------------------------------------------------------------
-	.memblock "Voice Engine - CTRL Table Engine"
+	.memblock "Voice Modulators: CTRL Table Engine"
 						dec ct_delay,x          // Decrement row delay
 						bpl ct_hold_line        // hold the last line unless done
 
@@ -1073,7 +1084,7 @@ player_perform_play:
 		//	schreibungen Respekt zu zollen.
 		//	---------------------------------------------------------------------------------------
 
-	.memblock "Voice Loop and Ticking"
+	.memblock "Voice Loop"
 		//
 		//	Ende der Bearbeitungsschleife für eine Stimme ...
 		//
@@ -1082,6 +1093,7 @@ player_perform_play:
 						bmi voices_done
 						jmp player_loop_voices
 		voices_done:	//	CARRY-flag: CLEAR!
+	.memblock "Ticking Engine: advance TempoTable"
 		//	Ticking Engine
 		//
 						dec tick
@@ -1099,11 +1111,11 @@ player_perform_play:
 						sta flt_overrouted
 				no_tocktick:
 
-	.memblock "Filter Engine - generate cutoff and set SID values"
 		//
 		//	zuletzt müssten die Filter und Lautstärke und so gesetzt werden
 		//	---------------------------------------------------------------
 		//
+	.memblock "Filter Engine (Track #4): SweepTableB generator"
 						ldy stb_pos				// check secondary sweep table activity
 						beq flt_nostb			// omit / calculate
 						dec stb_delay
@@ -1125,6 +1137,7 @@ player_perform_play:
 						lda stb_hi
 						adc _sweep_c1,y
 						sta stb_hi
+		.memblock "Filter Engine (Track #4): ARP mode routing"
 			flt_nostb:	// now all filter-engines have calculated, time for routing!
 						ldy route_frqId+21       // as two routes need to be combined.
 						bmi flt_hold_drm         // unrouted → Drum Mode
@@ -1146,6 +1159,7 @@ player_perform_play:
 		//
 		//	Kombiniere die anderen Filterparameter
 		//
+		.memblock "Filter Engine (Track #4): CTRL + Mod output"
 						lda flt_reso:	#0
 						and #$f0
 						ora flt_route:	#0
@@ -1154,6 +1168,7 @@ player_perform_play:
 						ora SID_gain:	#15
 						sta SID_mv
 						rts
+		.memblock "Filter Engine (Track #4): DRUM mode routing"
 		//
 		//	Filter Drum Mode
 		//
@@ -1174,6 +1189,9 @@ player_perform_play:
 						lda _control_c2,y
 						jmp flt_finishFrqA
 //	-----------------------------------------------------------------------------------------------
+//	Effect-Id-Init.
+//
+	.memblock "Effect-Init: Constants-init"
 		ifx_zero:		and #0
 						sta const_l,x
 						bcc ifx_czback
@@ -1191,6 +1209,7 @@ player_perform_play:
 						adc #route_CON
 						sta ptr_hi
 						bcc ifx_got_route
+	.memblock "Effect-Init: subfunction entry point"
 	init_fx:	// Leider muss ich das erst einmal auslagern, denn ich habe keine bessere Idee, den
 				// Codeberg erst einmal wachsen zu lassen.  Vielleicht läßt es sich einflechten …
 						lda _effect_c0,y		// Zuerst: den zu konfigurierenden Effekt finden
@@ -1199,6 +1218,7 @@ player_perform_play:
 						asl
 						bpl init_st				// Sweep Table init
 
+		.memblock "Effect-Init: TriangleGenerator init"
 						txa						// Triangle Generator Init
 						adc #route_TRI - 1		// Carry is currently set
 						sta ptr_hi				// but now, it's cleared again.
@@ -1221,7 +1241,7 @@ player_perform_play:
 						sta tg_vall,x
 						sta tg_valh,x
 						beq ifx_got_route
-
+		.memblock "Effect-Init: SweepTable routing decision"
 		init_st:		txa
 						stx ptr_lo
 						adc #route_STE - 1		// Carry is set!
@@ -1230,6 +1250,7 @@ player_perform_play:
 						cmp route_mod + 21		// STE already routed?
 						bne ist_noSTBchk		// nope, use it.
 						lda #route_STB			// otherwise init secondary engine
+		.memblock "Effect-Init: SweepTable init"
 		ist_noSTBchk:	sta ptr_hi
 						tax
 						lda _effect_c1,y
@@ -1254,7 +1275,7 @@ player_perform_play:
 		st_initNone:    tya
 						sta st_pos_routed,x
 						ldx ptr_lo
-
+		.memblock "Effect-Init: Cumulator init"
 		ifx_got_route:	lda fx_cum: #0
 						and #$3f
 						beq ifx_no_cum
