@@ -6,7 +6,7 @@ namespace Editor
 {
 	bool InsertSequenceIndexInOrderListAtIndex( std::shared_ptr< Editor::DataSourceOrderList >& inDataSourceOrderList,
 												int												inAtOrderListIndex,
-												const DataSourceOrderList::Event&				inEntryToInsert )
+												const Event&									inEntryToInsert )
 	{
 		if ( inDataSourceOrderList->CanIncreaseSize() ) {
 			inDataSourceOrderList->IncreaseSize();

@@ -40,21 +40,20 @@ namespace Editor
 	struct EventsPackedRowPos
 	{
 		bool	m_IsValid, m_NextIsEnd;
-		uint8_t m_Index,	// OrderLists: Sequence,CurrentTranspose
-			m_Results[ 3 ]; // Sequences: RemainingTicks,CurrentDurationValue,CurrentInstrument
+		uint8_t m_Index, m_CurrParam, m_CurrDur, m_Delta;
 	};
 
 
-	struct IEvent
+	struct Event
 	{
 		uint8_t m_Param, m_Command, m_Payload, m_Reserved{};
-		IEvent() = default;
-		IEvent( uint8_t a, uint8_t b )
+		Event() = default;
+		Event( uint8_t a, uint8_t b )
 			: m_Param( a )
 			, m_Command( 0xff )
 			, m_Payload( b )
 		{}
-		IEvent( uint8_t i, uint8_t c, uint8_t n )
+		Event( uint8_t i, uint8_t c, uint8_t n )
 			: m_Param( i )
 			, m_Command( c )
 			, m_Payload( n )
@@ -162,28 +161,18 @@ namespace Editor
 		{}
 	};
 
-	struct IDataSourceEvents;
-	struct DriverState;
-	struct DriverInfo;
-
-	struct IEventDefinition
+	// @CLANGD: this is not an interface!
+	struct EventDefinition
 	{
 		FieldDefinition m_Param; // basic value context and sentinels accepted by the parameter
 		FieldDefinition m_Command;
 		FieldDefinition m_Payload;
-		IEventDefinition( FieldDefinition::SemanticInit&& param, FieldDefinition::SemanticInit&& command,
+		EventDefinition( FieldDefinition::SemanticInit&& param, FieldDefinition::SemanticInit&& command,
 						  FieldDefinition::SemanticInit&& payload )
 			: m_Param( param )
 			, m_Command( command )
 			, m_Payload( payload )
 		{}
-
-		virtual EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept = 0;
-		virtual EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept	   = 0;
-		virtual EventsPackedRowPos GetNextIndexPackedPosition( int inId, int inIndex, uint8_t* inData,
-															   uint16_t inDataSize ) const noexcept				   = 0;
-		virtual bool MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) const noexcept
-		{ return true; }
 
 		// Functionality provided by "The Event Definition Interface":
 		SentinelType WhichSentinel( uint8_t v, const FieldDefinition& f ) const noexcept
@@ -199,11 +188,11 @@ namespace Editor
 			return m_Payload; // but another return is necessary to silence gcc/clang
 		}
 
-		bool IsParamSentinel( SentinelType s, const IEvent& inEvent ) const noexcept
+		bool IsParamSentinel( SentinelType s, const Event& inEvent ) const noexcept
 		{ return WhichSentinel( inEvent.m_Param, m_Param ) == s; }
-		bool IsCommandSentinel( SentinelType s, const IEvent& inEvent ) const noexcept
+		bool IsCommandSentinel( SentinelType s, const Event& inEvent ) const noexcept
 		{ return WhichSentinel( inEvent.m_Command, m_Command ) == s; }
-		bool IsPayloadSentinel( SentinelType s, const IEvent& inEvent ) const noexcept
+		bool IsPayloadSentinel( SentinelType s, const Event& inEvent ) const noexcept
 		{ return WhichSentinel( inEvent.m_Payload, m_Payload ) == s; }
 
 		uint8_t GetSentinel( SentinelType sen, Semantic sem ) const noexcept
@@ -212,24 +201,24 @@ namespace Editor
 			if ( f.IsUsed() ) return f.m_Sentinels.GetSentinel( sen );
 			return 0u;
 		}
-		IEvent MakeEmptyEvent() const noexcept
+		Event MakeEmptyEvent() const noexcept
 		{
-			IEvent ev;
+			Event ev;
 			ClearEvent( ev );
 			return ev;
 		}
-		IEvent& ClearEvent( IEvent& evt ) const noexcept
+		Event& ClearEvent( Event& evt ) const noexcept
 		{
 			evt.m_Param	  = m_Param.GetDefault();
 			evt.m_Command = m_Command.GetDefault();
 			evt.m_Payload = m_Payload.GetDefault();
 			return evt;
 		}
-		bool HasParameter( const IEvent& e ) const noexcept
+		bool HasParameter( const Event& e ) const noexcept
 		{ return ( m_Param.IsUsed() && m_Param.m_Sentinels.Which( e.m_Param ) == SentinelType::NoSentinel ); }
-		bool HasCommand( const IEvent& e ) const noexcept
+		bool HasCommand( const Event& e ) const noexcept
 		{ return ( m_Command.IsUsed() && m_Command.m_Sentinels.Which( e.m_Command ) == SentinelType::NoSentinel ); }
-		bool HasPayload( const IEvent& e ) const noexcept
+		bool HasPayload( const Event& e ) const noexcept
 		{
 			// When does an event have a payload?  Is a loop pointer payload?
 			//	- a loop pointer is accompanying data to the loop parameter

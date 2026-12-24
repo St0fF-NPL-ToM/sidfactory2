@@ -816,7 +816,7 @@ namespace Editor
 
 							if ( sequence->GetLength() > 0 ) {
 								for ( int i = static_cast< int >( sequence->GetLength() ); i >= 0; --i ) {
-									const DataSourceSequence::Event& event = ( *sequence )[ i ];
+									const auto& event = ( *sequence )[ i ];
 									if ( sequence->GetSentinel( i, Semantic::Parameter ) == SentinelType::NoSentinel ) {
 										event_position.m_CurrentInstrument = event.m_Param;
 										break;
@@ -920,12 +920,12 @@ namespace Editor
 
 		AddUndoStep();
 
-		DataSourceOrderList::Event& orderlist_entry = ( *m_DataSourceOrderList )[ m_EventPosDetails.OrderListIndex() ];
+		auto& orderlist_entry	  = ( *m_DataSourceOrderList )[ m_EventPosDetails.OrderListIndex() ];
 
-		orderlist_entry.m_Param						= static_cast< unsigned char >( m_OrderListInputValue >> 8 );
-		orderlist_entry.m_Payload					= static_cast< unsigned char >( m_OrderListInputValue & 0xff );
+		orderlist_entry.m_Param	  = static_cast< unsigned char >( m_OrderListInputValue >> 8 );
+		orderlist_entry.m_Payload = static_cast< unsigned char >( m_OrderListInputValue & 0xff );
 
-		m_TakingOrderListInput						= false;
+		m_TakingOrderListInput	  = false;
 
 		OnOrderListChanged();
 	}
@@ -961,7 +961,8 @@ namespace Editor
 		const auto cmd			  = inSequence->GetSentinel( inSequenceIndex, Semantic::Command );
 		const auto val			  = inSequence->GetSentinel( inSequenceIndex, Semantic::Payload );
 
-		if ( par == SentinelType::NoSentinel ) ioCurrentInstrument = inSequence->GetValue( inSequenceIndex, Semantic::Parameter );
+		if ( par == SentinelType::NoSentinel )
+			ioCurrentInstrument = inSequence->GetValue( inSequenceIndex, Semantic::Parameter );
 
 		const bool	is_selected_instrument = m_EditState.IsSelectedInstrument( ioCurrentInstrument );
 		const bool	is_selected_command = cmd == SentinelType::NoSentinel
@@ -1093,13 +1094,13 @@ namespace Editor
 		if ( !m_DataSourceOrderList->IsEndIndex( m_EventPosDetails.OrderListIndex() ) ) {
 			const std::shared_ptr< DataSourceSequence >& sequence_data_source =
 				m_DataSourceSequenceList[ m_DataSourceOrderList->GetSequenceId( m_EventPosDetails.OrderListIndex() ) ];
-			const auto				   sequence_index = m_EventPosDetails.SequenceIndex();
+			const auto	  sequence_index = m_EventPosDetails.SequenceIndex();
 
 			// Why the heck two sources of truth?
-			DataSourceSequence::Event& event		  = ( *sequence_data_source )[ m_EventPosDetails.SequenceIndex() ];
+			Event&		  event			 = ( *sequence_data_source )[ m_EventPosDetails.SequenceIndex() ];
 
-			unsigned char			   value		  = EditorUtils::ConvertSingleCharHexValueToValue( inValueKey );
-			bool					   change_made	  = false;
+			unsigned char value			 = EditorUtils::ConvertSingleCharHexValueToValue( inValueKey );
+			bool		  change_made	 = false;
 
 			if ( IsCursorAtSequenceInstrument() ) {
 				if ( !sequence_data_source->IsInErrorState() ) AddUndoStep();
@@ -1211,7 +1212,7 @@ namespace Editor
 		AddUndoStep();
 
 		std::vector< unsigned char > modified_sequence_indices = ForEachEventInMarkedRange(
-			[]( DataSourceSequence::Event& inEvent, int index )
+			[]( Event& inEvent, int index )
 			{
 				// this will stay a SF2 specialty for now!  Also I think this command is only needed
 				// because SF2 does this: please select gate mask state explicitly.
@@ -1269,7 +1270,7 @@ namespace Editor
 		const auto mu	 = m_DataSourceSequenceList[ 0 ]->GetOffset( Semantic::Payload );
 
 		ForEachEventInMarkedRange(
-			[ & ]( DataSourceSequence::Event& inEvent, int index )
+			[ & ]( Event& inEvent, int index )
 			{
 				if ( inEvent.m_Payload >= mi + mu && inEvent.m_Payload <= ma + mu ) {
 					char transposed_note = static_cast< char >( inEvent.m_Payload ) + inDelta;
@@ -1281,7 +1282,7 @@ namespace Editor
 			AddUndoStep();
 
 			std::vector< unsigned char > modified_sequences = ForEachEventInMarkedRange(
-				[ & ]( DataSourceSequence::Event& inEvent, int index )
+				[ & ]( Event& inEvent, int index )
 				{
 					if ( inEvent.m_Payload >= mi + mu && inEvent.m_Payload <= ma + mu )
 						inEvent.m_Payload = static_cast< unsigned char >( inEvent.m_Payload + inDelta );
@@ -1376,7 +1377,7 @@ namespace Editor
 		const auto					 mu = m_DataSourceSequenceList[ 0 ]->GetOffset( Semantic::Payload );
 
 		std::vector< unsigned char > modified_sequence_indices = ForEachEventInMarkedRange(
-			[ & ]( DataSourceSequence::Event& inEvent, int index )
+			[ & ]( Event& inEvent, int index )
 			{
 				if ( inEvent.m_Payload >= mi + mu && inEvent.m_Payload <= ma + mu ) {
 					if ( inEvent.m_Param == se ) inEvent.m_Param = st;
@@ -1437,7 +1438,7 @@ namespace Editor
 		AddUndoStep();
 
 		std::vector< unsigned char > altered_sequence_indices = ForEachEventInMarkedRange(
-			[ & ]( DataSourceSequence::Event& inEvent, int index )
+			[ & ]( Event& inEvent, int index )
 			{
 				if ( !inValueOnlyAtCursor ) ed.ClearEvent( inEvent );
 				else if ( IsCursorAtSequenceInstrument() )
@@ -2189,7 +2190,7 @@ namespace Editor
 		}
 
 		if ( found ) {
-			std::vector< DataSourceSequence::Event > events_copy;
+			std::vector< Event > events_copy;
 
 			for ( int event_pos = top; event_pos <= bottom; ++event_pos ) {
 				if ( m_DataSourceOrderList->IsEndIndex( orderlist_index ) ) break;
@@ -2198,7 +2199,7 @@ namespace Editor
 				unsigned char sequence_index						  = orderlist_entry.m_Payload;
 				const std::shared_ptr< DataSourceSequence >& sequence = m_DataSourceSequenceList[ sequence_index ];
 
-				DataSourceSequence::Event					 event_to_copy = ( *sequence )[ sequence_event_pos ];
+				auto										 event_to_copy = ( *sequence )[ sequence_event_pos ];
 				events_copy.push_back( event_to_copy );
 
 				// Logging

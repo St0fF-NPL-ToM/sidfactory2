@@ -19,8 +19,11 @@ set( HEADERS
 set( SOURCES
     driver_arch_atmds4.cpp
 )
-set( DRV )
+set( DRV "ATMDS-4-0.3.0.asm" )
 set( DRV_HDRS
+    ATPLR_4-0.3.0-sgl.asm
+    ATPLR_4-0.3.0-Definitions.asm
+    ATPLR_4-0.3.0-Macros.asm
 )
 set( OTHERS ${DRV} ${DVR_HDRS} )
 target_sources( SIDFactoryII PRIVATE ${SOURCES} )
@@ -32,6 +35,7 @@ if ( Java_JAVA_EXECUTABLE AND KICKASSEMBLER_JAR AND DRV )
     cmake_path( REPLACE_EXTENSION DRV LAST_ONLY "prg" OUTPUT_VARIABLE DRV_PRG )
     add_kick_target( ${DRV_TGT} MAIN_SOURCE ${DRV} OUTPUT_NAME ${DRV_PRG}
         INCLUDES ${DRV_HDRS} ATMDS4_const.h
+        LIBDIRS ${SF2_DRIVER_LIBS} DEFINES ASSEMBLE_SF2_DRIVER
         DEST_DIR "${CMAKE_SOURCE_DIR}/resources/drivers"
         DEPENDENT_TARGETS SIDFactoryII
     )

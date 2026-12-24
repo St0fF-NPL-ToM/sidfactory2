@@ -1,5 +1,6 @@
 #include "datasource_orderlist.h"
 #include "foundation/base/assert.h"
+#include "runtime/editor/global_constants.h"
 #include "runtime/editor/interfaces/idriver_architecture.h"
 #include "runtime/emulation/cpumemory.h"
 
@@ -8,7 +9,7 @@ namespace Editor
 	DataSourceOrderList::DataSourceOrderList( Emulation::CPUMemory* inCPUMemory, const Editor::DriverInfo& inDriverInfo,
 											  const Editor::DriverState& inDriverState, unsigned short inSourceAddress,
 											  int inBlockSize )
-		: IDataSourceEvents( *inDriverInfo.GetDriverArchitecture()->m_OrderEvents, inCPUMemory, inDriverInfo,
+		: IDataSourceEvents( inDriverInfo.GetDriverArchitecture()->m_OrderEvents, inCPUMemory, inDriverInfo,
 							 inDriverState, inSourceAddress, inBlockSize, MAX_ORDER_EVENTS )
 	{}
 
@@ -73,8 +74,10 @@ namespace Editor
 
 	DataSourceOrderList::PackedDataEventPosition DataSourceOrderList::GetIndexInPackedData( int inIndex ) const
 	{
-		auto resa = m_EventDef.GetNextIndexPackedPosition( m_Id, inIndex, m_Data, m_PackedSize );
-		return { resa.m_IsValid, resa.m_Index, resa.m_Results[ 0 ], resa.m_Results[ 1 ] };
+		auto resa =
+			m_DriverInfo.GetDriverArchitecture()->GetNextIndexPackedPosition( *this, inIndex, m_Data, m_PackedSize );
+		// This may look confusing, but it's the order it gets written to the unified result.
+		return { resa.m_IsValid, resa.m_Index, resa.m_CurrParam, resa.m_CurrDur };
 	}
 
 	void DataSourceOrderList::Flush() noexcept

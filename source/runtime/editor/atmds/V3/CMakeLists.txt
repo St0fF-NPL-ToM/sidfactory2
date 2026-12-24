@@ -24,7 +24,6 @@ set( DRV_HDRS
     ATMDS3_data.asm
     ATMDS3_datahelfer.asm
     ATPLR-3.2-26.asm
-    SF2_driverBase.asm
 )
 set( OTHERS ${DRV} ${DVR_HDRS} )
 target_sources( SIDFactoryII PRIVATE ${SOURCES} )
@@ -36,6 +35,7 @@ if ( Java_JAVA_EXECUTABLE AND KICKASSEMBLER_JAR )
     cmake_path( REPLACE_EXTENSION DRV LAST_ONLY "prg" OUTPUT_VARIABLE DRV_PRG )
     add_kick_target( ${DRV_TGT} MAIN_SOURCE ${DRV} OUTPUT_NAME ${DRV_PRG}
         INCLUDES ${DRV_HDRS} ATMDS3_Constants.h
+        LIBDIRS ${SF2_DRIVER_LIBS}
         DEST_DIR "${CMAKE_SOURCE_DIR}/resources/drivers"
         DEPENDENT_TARGETS SIDFactoryII
     )

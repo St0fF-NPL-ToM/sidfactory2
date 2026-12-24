@@ -3,6 +3,7 @@
 #include "runtime/editor/components/utils/orderlist_utils.h"
 #include "runtime/editor/cursor_control.h"
 #include "runtime/editor/display_state.h"
+#include "runtime/editor/global_constants.h"
 #include "runtime/editor/datasources/datasource_orderlist.h"
 #include "runtime/editor/datasources/datasource_sequence.h"
 #include "runtime/editor/datasources/datasource_table_text.h"
@@ -756,7 +757,7 @@ namespace Editor
 			const int channel		= m_MarkingX;
 
 			if ( channel < channel_count ) {
-				std::vector< DataSourceOrderList::Event > order_list_copy;
+				std::vector< Event > order_list_copy;
 
 				int										  marking_top	 = std::min( m_MarkingFromY, m_MarkingToY );
 				int										  marking_bottom = std::max( m_MarkingFromY, m_MarkingToY );

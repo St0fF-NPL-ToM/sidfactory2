@@ -45,9 +45,9 @@ namespace Editor
 		, m_DriverInfo( inDriverInfo )
 		, m_CPUMemory( inCPUMemory )
 	{
-		m_Optimizer = inDriverInfo.GetDriverArchitecture()->GetOptimizer( inDriverInfo );
 		// Special Case for pre-existing SF2 optimizer:
-		if ( m_Optimizer && inDriverInfo.GetDriverArchitecture()->GetID() == DriverArchitectureSidFactory2::Descriptor )
+		if ( inDriverInfo.GetDriverArchitecture()->GetOptimizer( inDriverInfo, m_Optimizer )
+			 && inDriverInfo.GetDriverArchitecture()->GetID() == DriverArchitectureSidFactory2::Descriptor )
 		{
 			static_cast< Optimizer* >( m_Optimizer.get() )
 				->Initialize( inCPUMemory, inDriverInfo, inOrderListDataSources, inSequenceDataSources,
@@ -168,8 +168,7 @@ namespace Editor
 
 	void DialogOptimize::OnDone()
 	{
-		if ( m_Optimizer )
-			m_Optimizer->Execute( m_CPUMemory );
+		if ( m_Optimizer ) m_Optimizer->Execute( m_CPUMemory );
 
 		m_Done = true;
 		m_OnDoneCallback();

@@ -1,3 +1,4 @@
+#include "runtime/editor/global_constants.h"
 #include "runtime/editor/utilities/datasource_utils.h"
 #include "runtime/editor/datasources/datasource_orderlist.h"
 #include "runtime/editor/datasources/datasource_sequence.h"
@@ -62,8 +63,8 @@ namespace Editor
 
 			int j = 0;
 			for ( int i = 0; i < length; ++i ) {
-				const DataSourceSequence::Event& event = sequence_copy[ i ];
-				sequence[ j + 0 ]					   = event;
+				const Event& event = sequence_copy[ i ];
+				sequence[ j + 0 ]  = event;
 				sequence.ClearEvent( j + 1 );
 				sequence.SetSentinel( j + 1,
 									  sequence.GetSentinel( i, Semantic::Payload ) != SentinelType::Empty
@@ -85,8 +86,8 @@ namespace Editor
 
 			int j = 0;
 			for ( int i = 0; i < length; i += 2 ) {
-				const DataSourceSequence::Event& event = sequence_copy[ i ];
-				sequence[ j ]						   = event;
+				const Event& event = sequence_copy[ i ];
+				sequence[ j ]	   = event;
 
 				++j;
 			}
@@ -101,7 +102,8 @@ namespace Editor
 
 				EventsPackResult packed_result = order_list->Pack();
 
-				if ( packed_result.m_DataLength < MAX_ORDER_PACKED_SIZE ) order_list->SendPackedDataToBuffer( packed_result );
+				if ( packed_result.m_DataLength < MAX_ORDER_PACKED_SIZE )
+					order_list->SendPackedDataToBuffer( packed_result );
 
 				order_list->PushDataToSource();
 			}

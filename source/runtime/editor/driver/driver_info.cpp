@@ -271,9 +271,12 @@ namespace Editor
 			case DriverArchitectureSidFactory2::Descriptor:
 				m_DriverArchitecture = std::make_unique< DriverArchitectureSidFactory2 >();
 				break;
-			case DriverArchitectureATMDS3::Descriptor:
-				m_DriverArchitecture = std::make_unique< DriverArchitectureATMDS3 >();
-				break;
+			// case DriverArchitectureATMDS3::Descriptor:
+			// 	m_DriverArchitecture = std::make_unique< DriverArchitectureATMDS3 >();
+			// 	break;
+			// case DriverArchitectureATMDS4::Descriptor:
+			// 	m_DriverArchitecture = std::make_unique< DriverArchitectureATMDS4 >();
+			// 	break;
 			default: m_DriverArchitecture.reset(); break;
 		}
 	}

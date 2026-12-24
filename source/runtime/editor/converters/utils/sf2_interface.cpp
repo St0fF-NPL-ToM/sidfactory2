@@ -1,5 +1,6 @@
 #include "sf2_interface.h"
 #include "runtime/emulation/cpumemory.h"
+#include "runtime/editor/global_constants.h"
 #include "runtime/editor/auxilarydata/auxilary_data_collection.h"
 #include "runtime/editor/auxilarydata/auxilary_data_hardware_preferences.h"
 #include "runtime/editor/screens/screen_edit_utils.h"
@@ -433,9 +434,8 @@ namespace SF2
 		FOUNDATION_ASSERT( note < 0x70 || note == 0x7e );
 
 		const std::shared_ptr< DataSourceSequence >& sequence_source = m_SequenceDataSources[ inSequenceIndex ];
-		const DataSourceSequence::Event				 sequence_event	 = {
-			( unsigned char ) ( instrument < 0x20 ? instrument + 0xa0 : instrument ),
-			( unsigned char ) ( command < 0x40 ? command + 0xc0 : command ), note };
+		const Event		   sequence_event  = { ( unsigned char ) ( instrument < 0x20 ? instrument + 0xa0 : instrument ),
+											   ( unsigned char ) ( command < 0x40 ? command + 0xc0 : command ), note };
 
 		const unsigned int sequence_length = sequence_source->GetLength();
 
@@ -589,7 +589,7 @@ namespace SF2
 		std::shared_ptr< DataSourceSequence >& sequence_source = m_SequenceDataSources[ inSequenceIndex ];
 
 		for ( unsigned int i = 0; i < sequence_source->GetLength(); i++ ) {
-			const DataSourceSequence::Event sequence_event = ( *sequence_source )[ i ];
+			const Event sequence_event = ( *sequence_source )[ i ];
 			sequence.push_back( sequence_event.m_Param );
 			sequence.push_back( sequence_event.m_Command );
 			sequence.push_back( sequence_event.m_Payload );

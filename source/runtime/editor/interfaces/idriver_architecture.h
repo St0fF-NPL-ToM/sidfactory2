@@ -20,7 +20,6 @@
 #pragma once
 
 #include "ievent_definition.h"
-#include "ioptimizer.h"
 #include <vector>
 
 namespace Emulation
@@ -29,9 +28,14 @@ namespace Emulation
 	class IMemoryRandomReadAccess;
 } // namespace Emulation
 
+#define DRIVER_UTIL_PARAMS const DriverInfo&, const Emulation::IMemoryRandomReadAccess&
+
 namespace Editor
 {
+	class DriverState;
 	class DriverInfo;
+	class IDataSourceEvents;
+	class IOptimizer;
 
 	class IDriverArchitecture
 	{
@@ -50,48 +54,64 @@ namespace Editor
 			bool		  m_SequenceInUse;		   // I don't understand
 		};
 		// This way a derived CTor can do the Event-Description init. See SF2 arch for details.
-		IDriverArchitecture( IEventDefinition* inOrderDef, IEventDefinition* inSeqDef )
-			: m_OrderEvents( inOrderDef )
-			, m_SequenceEvents( inSeqDef )
+		IDriverArchitecture( FieldDefinition::SemanticInit&& Oparam, FieldDefinition::SemanticInit&& Ocommand,
+							 FieldDefinition::SemanticInit&& Opayload, FieldDefinition::SemanticInit&& Sparam,
+							 FieldDefinition::SemanticInit&& Scommand, FieldDefinition::SemanticInit&& Spayload )
+			: m_OrderEvents( std::move( Oparam ), std::move( Ocommand ), std::move( Opayload ) )
+			, m_SequenceEvents( std::move( Sparam ), std::move( Scommand ), std::move( Spayload ) )
 		{}
 		virtual ~IDriverArchitecture() {}
 		// Static constants cannot be made inherited. So we give it another virtual …
 		virtual uint8_t GetID() const noexcept { return 0xff; }
 
 		// Default SF2 Architectural interface
-		using CPU																			   = Emulation::CPUMemory;
-		virtual void SetEmptySequence( CPU* inCPUMemory, unsigned short inAddress )			   = 0;
-		virtual void SetEmptyOrderList( CPU* inCPUMemory, unsigned short inAddress )		   = 0;
-		virtual void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
-												 CPU*							inCPUMemory,
-												 const DriverInfo&				inDriverInfo ) = 0;
+		using CPU = Emulation::CPUMemory;
+
+		virtual bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& )	  = 0;
+		virtual EventsPackResult   PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer )	  = 0;
+		virtual EventsUnpackResult UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer )		  = 0;
+		virtual EventsPackedRowPos GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
+															   uint8_t* m_Data, uint16_t m_PackedSize ) const = 0;
+
+		virtual void			   PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
+															   CPU*							  inCPUMemory,
+															   const DriverInfo&			  inDriverInfo )  = 0;
+
+		/** Let's go for some criticism pointing out the route to "correct" development …
+		 *	→ WTF ... "SetEmptySequence", "SetEmptyOrderList" - did you mean "initializeSong" maybe?
+		 */
+		virtual void			   SetEmptySequence( CPU* inCPUMemory, unsigned short inAddress )			  = 0;
+		virtual void			   SetEmptyOrderList( CPU* inCPUMemory, unsigned short inAddress )			  = 0;
+		// Correct Interface:	give CPUmemory, let DriverArchitecture decide actions, receive result
+		// e.g.: initEmpty to create an empty data set with a single song initialized to loop silence.
+		//		 initSong to create the data needed for another song and return ID of song created, or OOM.
+		virtual bool			   InitializeEmpty( CPU* inCPUMemory )										  = 0;
+		virtual uint8_t			   InitializeSong( CPU* inCPUMemory )										  = 0;
 
 		// enhancement to the original interface
-		virtual bool Supports( AdditionalFeatures feat ) const noexcept { return false; }
+		virtual bool			   Supports( AdditionalFeatures feat ) const noexcept { return false; }
 
 		// this function is for drivers needing virtual tables in editor space to be SF2-compliant
-		virtual void UpdateVirtualTableMemory( DriverInfo&, Emulation::CPUMemory& ) noexcept {}
+		virtual void			   UpdateVirtualTableMemory( DriverInfo&, Emulation::CPUMemory& ) noexcept {}
 
 		// Driver Utility architectural functionality:
 		// → all these functions operate on driver byte data, so they are certainly driver_arch_dependent …
 		// → all these functions operate on a certain driver state / driver info, thus the call signature will
 		//	  always contain input memory and a driver info containing the current states.
 
-#define DRIVER_UTIL_PARAMS const DriverInfo&, const Emulation::IMemoryRandomReadAccess&
+		virtual std::vector< uint16_t > GetOrderListsLength( DRIVER_UTIL_PARAMS ) const noexcept			  = 0;
+		virtual std::vector< int >		GetSequenceUsageCount( DRIVER_UTIL_PARAMS ) const noexcept			  = 0;
+		virtual uint16_t				GetEndOfMusicDataAddress( DRIVER_UTIL_PARAMS ) const noexcept		  = 0;
+		virtual uint16_t	  GetSequenceLength( uint8_t inSequenceIndex, DRIVER_UTIL_PARAMS ) const noexcept = 0;
+		virtual uint8_t		  GetFirstUnusedSequenceIndex( DRIVER_UTIL_PARAMS ) const noexcept				  = 0;
+		virtual uint8_t		  GetFirstEmptySequenceIndex( DRIVER_UTIL_PARAMS ) const noexcept				  = 0;
+		virtual uint8_t		  GetHighestSequenceIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept				  = 0;
+		virtual uint8_t		  GetHighestInstrumentIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept			  = 0;
+		virtual uint8_t		  GetHighestCommandIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept				  = 0;
 
-		virtual std::vector< uint16_t > GetOrderListsLength( DRIVER_UTIL_PARAMS ) const noexcept		 = 0;
-		virtual std::vector< int >		GetSequenceUsageCount( DRIVER_UTIL_PARAMS ) const noexcept		 = 0;
-		virtual uint16_t				GetEndOfMusicDataAddress( DRIVER_UTIL_PARAMS ) const noexcept	 = 0;
-		virtual uint16_t GetSequenceLength( uint8_t inSequenceIndex, DRIVER_UTIL_PARAMS ) const noexcept = 0;
-		virtual uint8_t	 GetFirstUnusedSequenceIndex( DRIVER_UTIL_PARAMS ) const noexcept				 = 0;
-		virtual uint8_t	 GetFirstEmptySequenceIndex( DRIVER_UTIL_PARAMS ) const noexcept				 = 0;
-		virtual uint8_t	 GetHighestSequenceIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept				 = 0;
-		virtual uint8_t	 GetHighestInstrumentIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept				 = 0;
-		virtual uint8_t	 GetHighestCommandIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept				 = 0;
+		virtual bool		  GetOptimizer( DriverInfo&, std::unique_ptr< IOptimizer >& tgt ) const noexcept  = 0;
 
-		virtual std::unique_ptr< IOptimizer > GetOptimizer( DriverInfo& ) const noexcept { return {}; }
-
-		const IEventDefinition*				  m_OrderEvents;
-		const IEventDefinition*				  m_SequenceEvents;
+		const EventDefinition m_OrderEvents;
+		const EventDefinition m_SequenceEvents;
 	};
 } // namespace Editor

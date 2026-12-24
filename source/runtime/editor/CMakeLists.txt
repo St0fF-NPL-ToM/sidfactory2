@@ -105,7 +105,6 @@ set( HEADERS
     dialog/dialog_utilities.h
     dialog/dialog_usbsid_boards.h
 
-    driver/sf2_events.h
     driver/driver_architecture_sidfactory2.h
     driver/driver_info.h
     driver/driver_state.h
@@ -242,7 +241,6 @@ set( SOURCES
     dialog/dialog_usbsid_boards.cpp
 
     driver/driver_architecture_sidfactory2.cpp
-    driver/sf2_events.cpp
     driver/driver_info.cpp
     driver/driver_state.cpp
     driver/driver_utils.cpp
@@ -278,7 +276,10 @@ set( SOURCES
     visualizer_components/visualizer_component_pulse_filter_state.cpp
     visualizer_components/vizualizer_component_emulation_state.cpp
 )
-set( OTHERS )
+set( SF2_DRIVER_LIBS "${CMAKE_CURRENT_SOURCE_DIR}/driver" )
+set( OTHERS
+    driver/SF2_driverBase.asm
+)
 target_sources( SIDFactoryII PRIVATE ${SOURCES} )
 target_sources( SIDFactoryII PRIVATE FILE_SET headers TYPE HEADERS FILES ${HEADERS} )
 target_sources( SIDFactoryII PRIVATE FILE_SET resources TYPE HEADERS FILES ${OTHERS} )

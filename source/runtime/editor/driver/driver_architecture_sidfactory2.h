@@ -1,8 +1,6 @@
 #pragma once
 
 #include "runtime/editor/interfaces/idriver_architecture.h"
-#include "runtime/editor/optimize/optimizer.h"
-#include "sf2_events.h"
 
 namespace Editor
 {
@@ -12,6 +10,13 @@ namespace Editor
 		DriverArchitectureSidFactory2();
 		static constexpr uint8_t Descriptor = 0x00;
 		uint8_t					 GetID() const noexcept override { return Descriptor; }
+
+		bool					 MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
+		EventsPackResult		 PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
+		EventsUnpackResult		 UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
+		EventsPackedRowPos		 GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
+															 uint8_t* m_Data, uint16_t m_PackedSize ) const override;
+
 		void SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
@@ -29,11 +34,6 @@ namespace Editor
 		uint8_t	 GetHighestInstrumentIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept override;
 		uint8_t	 GetHighestCommandIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept override;
 
-		std::unique_ptr< IOptimizer > GetOptimizer( DriverInfo& di ) const noexcept override
-		{ return std::make_unique< Optimizer >( di ); }
-
-	  private:
-		SF2_OrderEvent	  od;
-		SF2_SequenceEvent sd;
+		bool	 GetOptimizer( DriverInfo& di, std::unique_ptr< IOptimizer >& tgt ) const noexcept override;
 	};
 } // namespace Editor

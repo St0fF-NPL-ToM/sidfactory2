@@ -31,52 +31,23 @@
 
 namespace Editor
 {
-	struct ATMDS4OrderEvents : public IEventDefinition
-	{
-		ATMDS4OrderEvents();
-		EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept override;
-		EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept override;
-		EventsPackedRowPos GetNextIndexPackedPosition( int inOrder, int inIndex, uint8_t* inData,
-													   uint16_t inDataSize ) const noexcept override;
-	};
-	struct ATMDS4SequenceEvents : public IEventDefinition
-	{
-		ATMDS4SequenceEvents();
-		EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept override;
-		EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept override;
-		EventsPackedRowPos GetNextIndexPackedPosition( int inSequence, int inIndex, uint8_t* inData,
-													   uint16_t inDataSize ) const noexcept override;
-		bool MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) const noexcept override;
-
-		struct SI
-		{ // Sequence Information structure
-			struct SEV : public IEvent
-			{ bool one_byte{ true }, frq5{ false }, cmd3{ false }, set_base{ false }; };
-
-			uint8_t size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
-			enum SPE : uint8_t { Packable, InstrumentBank, CommandRange, NoteRange, Packed } packable{};
-			std::vector< SEV > ir;
-		};
-		SI						  PPSequence( const IDataSourceEvents& inData ) const noexcept;
-		void					  InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) const noexcept;
-
-		mutable std::vector< SI > m_SequenceInfo;
-	};
-
 	class DriverArchitectureATMDS4 final : public IDriverArchitecture
 	{
-		friend class ATMDS4OrderEvents;
-		friend class ATMDS4SequenceEvents;
-
 	  public:
 		// Static constants cannot be made inherited. So we give it another virtual …
 		DriverArchitectureATMDS4();
 		virtual ~DriverArchitectureATMDS4() = default;
 
-		uint8_t GetID() const noexcept override { return ATMDS_4::driver_descriptor; }
+		uint8_t			   GetID() const noexcept override { return ATMDS_4::driver_descriptor; }
 
-		void	SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
-		void	SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
+		EventsPackResult   PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
+		EventsUnpackResult UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
+		EventsPackedRowPos GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
+													   uint8_t* m_Data, uint16_t m_PackedSize ) const override;
+
+		void			   SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		void			   SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
 										 Emulation::CPUMemory* inCPUMemory, const DriverInfo& inDriverInfo ) override;
 
@@ -93,9 +64,22 @@ namespace Editor
 		uint8_t	 GetHighestInstrumentIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept override;
 		uint8_t	 GetHighestCommandIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept override;
 
+		bool GetOptimizer( DriverInfo&, std::unique_ptr< IOptimizer >& tgt ) const noexcept override { return false; }
+
 	  private:
-		ATMDS4OrderEvents	 m_TrackEventDef;
-		ATMDS4SequenceEvents m_SectorEventDef;
-		std::vector< int >	 m_SequenceUsage{};
+		struct SI
+		{ // Sequence Information structure
+			struct SEV : public Event
+			{ bool one_byte{ true }, frq5{ false }, cmd3{ false }, set_base{ false }; };
+
+			uint8_t size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
+			enum SPE : uint8_t { Packable, InstrumentBank, CommandRange, NoteRange, Packed } packable{};
+			std::vector< SEV > ir;
+		};
+		SI				   PPSequence( const IDataSourceEvents& inData ) const noexcept;
+		void			   InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) noexcept;
+
+		std::vector< SI >  m_SequenceInfo;
+		std::vector< int > m_SequenceUsage{};
 	};
 } // namespace Editor

@@ -42,6 +42,7 @@
  *
  */
 #include "ATMDS3_Constants.h"
+#include "editor/global_constants.h"
 #include "runtime/editor/interfaces/idriver_architecture.h"
 #include "runtime/editor/interfaces/ievent_definition.h"
 #include "runtime/editor/components/component_track.h"
@@ -150,43 +151,23 @@ namespace Editor
 		}
 	};
 
-	struct ATMDS3TrackEvents : public IEventDefinition
-	{
-		ATMDS3TrackEvents();
-		int				   GetTrackCommandIndex( const ATMDS3TrackCmd& o ) const noexcept;
-		EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept override;
-		EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept override;
-		EventsPackedRowPos GetNextIndexPackedPosition( int inOrder, int inIndex, uint8_t* inData,
-													   uint16_t inDataSize ) const noexcept override;
-		std::vector< ATMDS3TrackCmd > m_OrderCommands;
-	};
-	struct ATMDS3SectorEvents : public IEventDefinition
-	{
-		ATMDS3SectorEvents();
-		int				   GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept;
-		EventsPackResult   Pack( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) const noexcept override;
-		EventsUnpackResult Unpack( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) const noexcept override;
-		EventsPackedRowPos GetNextIndexPackedPosition( int inSequence, int inIndex, uint8_t* inData,
-													   uint16_t inDataSize ) const noexcept override;
-		bool MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) const noexcept override;
-		std::vector< ATMDS3SectorCmd > m_SequenceCommands;
-	};
-
 	class DriverArchitectureATMDS3 final : public IDriverArchitecture
 	{
-		friend class ATMDS3TrackEvents;
-		friend class ATMDS3SectorEvents;
-
 	  public:
 		static constexpr uint8_t Descriptor = 0xac;
-		// Static constants cannot be made inherited. So we give it another virtual …
 		DriverArchitectureATMDS3();
 		virtual ~DriverArchitectureATMDS3() = default;
 
-		uint8_t GetID() const noexcept override { return Descriptor; }
+		uint8_t			   GetID() const noexcept override { return Descriptor; }
 
-		void	SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
-		void	SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
+		EventsPackResult   PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
+		EventsUnpackResult UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
+		EventsPackedRowPos GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
+													   uint8_t* m_Data, uint16_t m_PackedSize ) const override;
+
+		void			   SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		void			   SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
 										 Emulation::CPUMemory* inCPUMemory, const DriverInfo& inDriverInfo ) override;
 
@@ -203,12 +184,14 @@ namespace Editor
 		uint8_t	 GetHighestInstrumentIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept override;
 		uint8_t	 GetHighestCommandIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept override;
 
-	  private:
-		int				   GetTrackCommandIndex( const ATMDS3TrackCmd& cmd ) const noexcept;
-		int				   GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept;
+		bool GetOptimizer( DriverInfo&, std::unique_ptr< IOptimizer >& tgt ) const noexcept override { return false; }
 
-		ATMDS3TrackEvents  m_TrackEventDef;
-		ATMDS3SectorEvents m_SectorEventDef;
-		std::vector< int > m_SequenceUsage{};
+	  private:
+		int							   GetTrackCommandIndex( const ATMDS3TrackCmd& cmd ) const noexcept;
+		int							   GetSectorCommandIndex( const ATMDS3SectorCmd& cmd ) const noexcept;
+
+		std::vector< ATMDS3TrackCmd >  m_OrderCommands;
+		std::vector< ATMDS3SectorCmd > m_SequenceCommands;
+		std::vector< int >			   m_SequenceUsage{};
 	};
 } // namespace Editor

@@ -24,9 +24,9 @@
                     bvs !-
                     jmp playAddr
     @SIDchannelOffsetAddress:
-                    .byte 0, 7, 14
+                    .byte 0, 7, 14, 21
     @SF2_AUXILIARY_DATA_POINTER:    .word 0
-    @SF2_SAFEGUARD_EMPTY_JUMP:      jmp pinit
+    @SF2_SAFEGUARD_EMPTY_JUMP:      jmp initAddr
     .if ( playAddr == 0 ) {
         .const @Driver_Size = * - startDriverAddress
     }

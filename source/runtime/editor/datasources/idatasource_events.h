@@ -1,10 +1,10 @@
 #pragma once
 
-#include "datasource_emulation_memory.h"
 #include "foundation/base/assert.h"
-#include "runtime/editor/driver/driver_info.h"
+#include "datasource_emulation_memory.h"
+#include "runtime/editor/interfaces/idriver_architecture.h"
 #include "runtime/editor/driver/driver_state.h"
-#include "runtime/editor/interfaces/ievent_definition.h"
+#include "runtime/editor/driver/driver_info.h"
 #include "runtime/emulation/cpumemory.h"
 
 namespace Emulation
@@ -17,10 +17,9 @@ namespace Editor
 	class IDataSourceEvents : public DataSourceEmulationMemory
 	{
 	  public:
-		using Event = IEvent;
 		const uint16_t MaxEventCount;
 
-		IDataSourceEvents( const IEventDefinition& inEventDefinition, Emulation::CPUMemory* inCPUMemory,
+		IDataSourceEvents( const EventDefinition& inEventDefinition, Emulation::CPUMemory* inCPUMemory,
 						   const Editor::DriverInfo& inDriverInfo, const Editor::DriverState& inDriverState,
 						   uint16_t inSourceAddress, int inBlockSize, uint16_t inMaxLength, uint8_t inId = 0u )
 			: DataSourceEmulationMemory( inCPUMemory, inSourceAddress, inBlockSize )
@@ -78,7 +77,7 @@ namespace Editor
 			FOUNDATION_ASSERT( m_CPUMemory->IsLocked() );
 			FOUNDATION_ASSERT( m_Data != nullptr );
 
-			if ( m_EventDef.MayPushData( *this, m_DriverInfo, m_DriverState ) )
+			if ( m_DriverInfo.GetDriverArchitecture()->MayPushData( *this, m_DriverInfo, m_DriverState ) )
 				return m_CPUMemory->SetData( m_SourceAddress, m_Data, m_DataSize ), true;
 			else return false;
 		}
@@ -100,7 +99,7 @@ namespace Editor
 
 		EventsPackResult Pack()
 		{
-			auto res			= m_EventDef.Pack( *this, m_InternalBuffer );
+			auto res			= m_DriverInfo.GetDriverArchitecture()->PackEvents( *this, m_InternalBuffer );
 			m_PackingErrorState = ( res.m_DataLength == 0 );
 			return res;
 		}
@@ -108,7 +107,7 @@ namespace Editor
 		EventsUnpackResult Unpack()
 		{
 			Clear();
-			auto ur				= m_EventDef.Unpack( *this, m_Data );
+			auto ur				= m_DriverInfo.GetDriverArchitecture()->UnpackEvents( *this, m_Data );
 			m_Length			= ur.m_Length;
 			m_PackedSize		= ur.m_PackedSize;
 			m_LastParameterSet	= ur.m_LastParameterSet;
@@ -221,7 +220,7 @@ namespace Editor
 
 	  public:
 		const Editor::DriverInfo& m_DriverInfo;
-		const IEventDefinition&	  m_EventDef;
+		const EventDefinition&	  m_EventDef;
 
 	  protected:
 		const Editor::DriverState& m_DriverState;

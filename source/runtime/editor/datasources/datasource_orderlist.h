@@ -1,11 +1,6 @@
 #pragma once
 
-#include "datasource_emulation_memory.h"
-#include "runtime/editor/interfaces/ievent_definition.h"
 #include "runtime/editor/datasources/idatasource_events.h"
-#include "runtime/editor/global_constants.h"
-
-#include <memory>
 
 namespace Emulation
 {

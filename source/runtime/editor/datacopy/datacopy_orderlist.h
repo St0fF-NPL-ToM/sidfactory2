@@ -9,12 +9,12 @@ namespace Editor
 	{
 	  public:
 		DataCopyOrderList();
-		DataCopyOrderList( const std::vector< DataSourceOrderList::Event >& inData );
+		DataCopyOrderList( const std::vector< Event >& inData );
 
 		unsigned int					  GetEntryCount() const;
-		const DataSourceOrderList::Event& operator[]( unsigned int inIndex ) const;
+		const Event& operator[]( unsigned int inIndex ) const;
 
 	  private:
-		std::vector< DataSourceOrderList::Event > m_Data;
+		std::vector< Event > m_Data;
 	};
 } // namespace Editor

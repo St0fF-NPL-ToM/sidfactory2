@@ -434,7 +434,7 @@ namespace Editor
 			if ( !is_sequence_event_already_altered( sequence_index, sequence_event_pos ) ) {
 				altered_sequence_events.push_back( { sequence_index, sequence_event_pos } );
 
-				DataSourceSequence::Event& event = ( *sequence )[ sequence_event_pos ];
+				Event& event = ( *sequence )[ sequence_event_pos ];
 				inPredicate( event, i );
 			}
 
