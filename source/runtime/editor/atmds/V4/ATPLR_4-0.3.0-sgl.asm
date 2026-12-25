@@ -238,7 +238,7 @@ player_perform_play:
 						sta ptr_hi				// 3
 						ldy ord_pos,x			// 4 = (24)
 			O_doLOP:	lda (pointer),y			// 5←(24,49)
-						bpl O_SEQ_3-3			// 2→(32,57)
+						bpl O_._SEQ				// 2→(32,57)
 						iny						// 2
 						cmp #$fe				// 2
 						bcc O_TRP				// 2→(38,63)
@@ -249,13 +249,13 @@ player_perform_play:
 			O_TRP:		adc #$40 + ($ff-$fd)	// 2←(38,63)
 						sta ord_trp,x			// 5
 						lda (pointer),y			// 5
-		.if ( ord_pos < $100 ) {
-			O_SEQ:		iny						// 2←(32,50,57,75)
+		O_:	.if ( ord_pos < $100 ) {
+			_SEQ:		iny						// 2←(32,50,57,75)
 						sty ord_pos,x			// 4=(38,56,63,81)
 		} else {
 						inc ord_pos,x			// 7←(50,75)
-			O_SEQ:		inc ord_pos,x			// 7←(32,57)
-		}	O_SEQ_3:	sta seq_id,x			// 5←(38,39,56,63,64,81,89)
+			_SEQ:		inc ord_pos,x			// 7←(32,57)
+		}				sta seq_id,x			// 5←(38,39,56,63,64,81,89)
 						tay						// 2
 						lda _seq_insdur,y		// 4
 						and #$20				// 2	// instrument bank is a pure selector!

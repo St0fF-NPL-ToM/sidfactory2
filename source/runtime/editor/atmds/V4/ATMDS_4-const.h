@@ -1,6 +1,10 @@
 #include <cstdint>
 
 namespace ATMDS_4 {
+    // Enumerations compiled from 'ATMDS-4-0.3.0.sym'
+	enum class O_ : uint16_t { _SEQ = 0x12a3 };
+	enum class TABLE_IDS : uint16_t { INSTRUMENT = 0x7, ORDER = 0x0, INIT = 0x6, SONG = 0x1, SWEEP = 0xa, EFFECT = 0x4, GROOVE = 0x2, COMMAND = 0x3, PARAMETER = 0x5, CONTROL = 0x8, ARP = 0x9 };
+
     // Constants compiled from 'ATMDS-4-0.3.0.sym'
 	constexpr uint16_t ct_delay = 0x125f;
 	constexpr uint16_t tock_noAttack = 0x1582;
@@ -100,6 +104,7 @@ namespace ATMDS_4 {
 	constexpr uint16_t st_noCommand = 0x151b;
 	constexpr uint16_t ord_ptr_hi = 0x1007;
 	constexpr uint16_t commandId_09 = 0x1556;
+	constexpr uint16_t driver_descriptor = 0xad;
 	constexpr uint16_t at_initY = 0x17c4;
 	constexpr uint16_t initAddress = 0xfd7;
 	constexpr uint16_t _frq_hi = 0x1180;
@@ -236,7 +241,6 @@ namespace ATMDS_4 {
 	constexpr uint16_t ifx_czback = 0x190b;
 	constexpr uint16_t seq_Astate = 0x13a6;
 	constexpr uint16_t fx_cum = 0x1994;
-	constexpr uint16_t O_SEQ_3 = 0x12a6;
 	constexpr uint16_t _ins_par1 = 0x1f40;
 	constexpr uint16_t tock_NAdur = 0x1593;
 	constexpr uint16_t do_tock = 0x159c;
@@ -282,8 +286,5 @@ namespace ATMDS_4 {
 	constexpr uint16_t _seq_lo = 0x2100;
 	constexpr uint16_t tg_not1st = 0x16e5;
 	constexpr uint16_t ord_pos = 0x1045;
-	constexpr uint16_t init_clrlp = 0x1209;
-	constexpr uint16_t player_variables = 0x1040;
-	constexpr uint16_t player_code_end = 0x19b3;
 
 }

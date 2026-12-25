@@ -74,24 +74,73 @@ if ( NOT CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE )
 elseif ( INPUT AND OUTPUT )
 
     message( STATUS "Running the script, Gunnar's missing in his lab … input=${INPUT}, output=${OUTPUT}" )
+
     file( READ ${INPUT} _d )
     # regex-retrieve simple label lines
     set( RE_simple "[.]label ([a-zA-Z_][a-zA-Z_0-9]*)=[$]([0-9a-fA-F]+)\n" )
     set( RE_multi "[.]label ([a-zA-Z_][a-zA-Z_0-9]*)=[$]([0-9a-fA-F]+) {[^{}]*}\n" )
-    string( REGEX REPLACE ${RE_simple} "" _m "${_d}" )
+    set( RE_nazi "[.]namespace ([a-zA-Z_][a-zA-Z_0-9]*) {[^{}]*}\n" )
+
+    function( get_complex_list CPX CRE RES )
+        unset( RES )
+        unset( ENUM )
+        string( REGEX REPLACE "${${CRE}}" "\\1" _pfx "${${CPX}}" )
+        string( REGEX MATCHALL "${RE_simple}" _smp "${${CPX}}" )
+        if ( NOT _smp ) # no simple items - a label may simply have started at a block start.
+            string( REGEX REPLACE "${${CRE}}" "\\1 = 0x\\2" "${RES}" "${${CPX}}" )
+        else()
+            unset( _all )
+            foreach( _i IN LISTS _smp )
+                string( REGEX REPLACE "${RE_simple}" "\\1 = 0x\\2" _i "${_i}" )
+                list( APPEND _all "${_i}" )
+            endforeach()
+            list( JOIN _all ", " _all )
+            string( CONFIGURE "\tenum class @_pfx@ : uint16_t { @_all@ }" ENUM @ONLY )
+        endif()
+        list( APPEND _ENUMS ${ENUM} )
+        return( PROPAGATE ${RES} _ENUMS )
+    endfunction()
+
+    # First step: split up input into the 3 classes of lines / multilines
+    # → REGEX_MATCHALL provides for arrays of matched REs
+    string( REGEX MATCHALL ${RE_multi} _m "${_d}" )
+    string( REGEX MATCHALL ${RE_nazi} _n "${_d}" )
+    # remove multi and nazis from _s → simple ones
     string( REGEX REPLACE ${RE_multi} "" _s "${_d}" )
+    string( REGEX REPLACE ${RE_nazi} "" _s "${_s}" )
+
     # simple lines: replace the ".label" as well as the dollar sign
     string( REGEX REPLACE ${RE_simple} "\t\\1 = 0x\\2\n" _d "${_s}" )
-    # complex lines: ignore complexity, make'em simple.
-    string( REGEX REPLACE ${RE_multi} "\t\\1 = 0x\\2\n" _o "${_m}" )
-    string( CONCAT _d "${_d}" "${_o}" )
+
+    # complex lines: ignore complexity, make'em simple. Complex labels are not needed!
+    foreach( _cl IN LISTS _m )
+        unset( _clr )
+        get_complex_list( _cl RE_multi _clr )
+        if ( _clr )
+            string( JOIN "\n" _d "${_d}" "${_clr}" )
+        endif()
+    endforeach()
+
+    # nazi lines: here, complexity is what we would like to parse to make it an enum …
+    foreach( _nl IN LISTS _n )
+        unset( _clr )
+        get_complex_list( _nl RE_nazi _clr )
+        if ( _clr )
+            string( JOIN "\n" _d "${_d}" "${_clr}" )
+        endif()
+    endforeach()
+
     # make every line a valid CPP statement
     string( REGEX REPLACE "\t([^\n]+)" "\tconstexpr uint16_t \\1;" _o "${_d}" )
+    list( JOIN _ENUMS ";\n" _ENUMS )
     if ( NS )
         file( CONFIGURE OUTPUT "${OUTPUT}" CONTENT [=[
 #include <cstdint>
 
 namespace @NS@ {
+    // Enumerations compiled from '@INPUT@'
+@_ENUMS@;
+
     // Constants compiled from '@INPUT@'
 @_o@
 }
@@ -99,6 +148,8 @@ namespace @NS@ {
     else()
         file( CONFIGURE OUTPUT "${OUTPUT}" CONTENT [=[
 #include <cstdint>
+    // Enumerations compiled from '@INPUT@'
+@_ENUMS@
 
     // Constants compiled from '@INPUT@'
 @_o@

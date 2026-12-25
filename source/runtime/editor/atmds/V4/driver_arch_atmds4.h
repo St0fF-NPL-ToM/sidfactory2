@@ -22,7 +22,7 @@
  *  the sound of the currently used instrument.
  *  To be initialized using a sequence command.
  */
-#include "ATMDS4_const.h"
+#include "ATMDS_4-const.h"
 #include "runtime/editor/interfaces/idriver_architecture.h"
 #include "runtime/editor/interfaces/ievent_definition.h"
 #include "runtime/editor/components/component_track.h"
@@ -38,16 +38,17 @@ namespace Editor
 		DriverArchitectureATMDS4();
 		virtual ~DriverArchitectureATMDS4() = default;
 
-		uint8_t			   GetID() const noexcept override { return ATMDS_4::driver_descriptor; }
+		static constexpr uint8_t Descriptor = ATMDS_4::driver_descriptor;
+		uint8_t					 GetID() const noexcept override { return Descriptor; }
 
-		bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
-		EventsPackResult   PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
-		EventsUnpackResult UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
-		EventsPackedRowPos GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
-													   uint8_t* m_Data, uint16_t m_PackedSize ) const override;
+		bool					 MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
+		EventsPackResult		 PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
+		EventsUnpackResult		 UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
+		EventsPackedRowPos		 GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
+															 uint8_t* m_Data, uint16_t m_PackedSize ) const override;
 
-		void			   SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
-		void			   SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		void SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		void SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
 										 Emulation::CPUMemory* inCPUMemory, const DriverInfo& inDriverInfo ) override;
 

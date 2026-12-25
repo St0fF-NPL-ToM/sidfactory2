@@ -37,13 +37,13 @@ namespace Editor
 		m_SequenceInfo.resize( ( size_t ) sz );
 		for ( int i = 0; i < sz; ++i ) {
 			auto& s		 = m_SequenceInfo[ i ];
-			s.size		 = inData.Peek( ATMDS_4::table_sequence_info_addr + i );
-			const auto c = inData.Peek( ATMDS_4::table_sequence_info_addr + i + sz );
+			s.size		 = inData.Peek( ATMDS_4::_seq_size + i );
+			const auto c = inData.Peek( ATMDS_4::_seq_insdur + i );
 			s.minDur	 = c & 0x1f;
 			s.insBank	 = c & 0x20;
-			s.baseFrq	 = inData.Peek( ATMDS_4::table_sequence_info_addr + i + sz * 2 );
-			s.baseCmd	 = inData.Peek( ATMDS_4::table_sequence_info_addr + i + sz * 3 );
-			s.packable	 = SI::Packed;
+			s.baseFrq	 = inData.Peek( ATMDS_4::_seq_frqbase + i );
+			s.baseCmd	 = inData.Peek( ATMDS_4::_seq_cmdbase + i );
+			s.packable	 = s.size ? SI::Packed : SI::Packable;
 		}
 	}
 
@@ -81,11 +81,11 @@ namespace Editor
 				for ( int i = 0; i < 4; ++i )
 					if ( s.Peek( dc.m_CurrentSequenceAddress + 7 * i ) == id ) return false;
 				// The sequence is not currently processed - we can update sequence data as well as sequence info data.
-				s.Poke( ATMDS_4::table_sequence_info_addr + id, m_SequenceInfo[ id ].size );
-				s.Poke( ATMDS_4::table_sequence_info_addr + id + sc,
+				s.Poke( ATMDS_4::_seq_size + id, m_SequenceInfo[ id ].size );
+				s.Poke( ATMDS_4::_seq_insdur + id,
 						( m_SequenceInfo[ id ].minDur & 0x1f ) | ( m_SequenceInfo[ id ].insBank & 0x20 ) );
-				s.Poke( ATMDS_4::table_sequence_info_addr + id + 2 * sc, m_SequenceInfo[ id ].baseFrq );
-				s.Poke( ATMDS_4::table_sequence_info_addr + id + 3 * sc, m_SequenceInfo[ id ].baseCmd );
+				s.Poke( ATMDS_4::_seq_frqbase + id, m_SequenceInfo[ id ].baseFrq );
+				s.Poke( ATMDS_4::_seq_cmdbase + id, m_SequenceInfo[ id ].baseCmd );
 			}
 			return true;
 		}
@@ -524,8 +524,19 @@ namespace Editor
 		FOUNDATION_ASSERT( inCPUMemory != nullptr );
 		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
 
-		unsigned char empty_sequence_data[] = { 0x8f, 0xfe, 0xff }; // dur=10,w8,end
-		inCPUMemory->SetData( inAddress, empty_sequence_data, sizeof( empty_sequence_data ) );
+		// Empty as in "only has some pause" - but we don't get the "how long is empty"-value ... bad abstraction,
+		// dudes!
+		const auto seqId = ( inAddress - ATMDS_4::_seq0 ) >> 8;
+		auto&	   si	 = m_SequenceInfo[ seqId ];
+		// Sequence taking a 16 bar pause (where that 16 dur will be encoded by N-1)
+		si.ir			 = std::vector< SI::SEV >{ 1 }; // one empty SEV describes that pause
+		// begin pumping that data into memory
+		inCPUMemory->SetByte( ATMDS_4::_seq_size + seqId, si.size = 1 );
+		inCPUMemory->SetByte( ATMDS_4::_seq_insdur + seqId, si.minDur = 15 );
+		inCPUMemory->SetByte( ATMDS_4::_seq_frqbase + seqId, si.baseFrq = 0 );
+		inCPUMemory->SetByte( ATMDS_4::_seq_cmdbase + seqId, si.baseCmd = 0 );
+		inCPUMemory->SetByte( inAddress, 0b10100000 ); // this is a sequence with one non-extending pause.
+		si.packable = SI::Packed;
 	}
 
 
@@ -534,7 +545,7 @@ namespace Editor
 		FOUNDATION_ASSERT( inCPUMemory != nullptr );
 		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
 
-		unsigned char empty_orderlist_data[] = { 0, 0xfe, 0 }; // as the others do it: empty seq, loop it.
+		unsigned char empty_orderlist_data[] = { 0, 0xff, 0 }; // as the others do it: seqId = 0, loop it.
 		inCPUMemory->SetData( inAddress, empty_orderlist_data, sizeof( empty_orderlist_data ) );
 	}
 
@@ -573,7 +584,6 @@ namespace Editor
 		}
 	}
 
-
 	std::vector< uint16_t >
 	DriverArchitectureATMDS4::GetOrderListsLength( const DriverInfo&						 di,
 												   const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
@@ -581,11 +591,11 @@ namespace Editor
 		std::vector< uint16_t > res;
 		auto&					md = di.GetMusicData();
 		uint16_t				t0 = md.m_OrderListTrack1Address;
-		for ( int s = 0; s < 4; s++ )
+		for ( int s = 0; s < 8; s++ )
 			for ( int t = 0; t < md.m_TrackCount; ++t )
 				for ( int l = 0; l < 256; ++l ) // Tracks / Orders are easy: may not contain FE/FF except at END
 					if ( auto b = mem[ t0 + 256 * ( s * md.m_TrackCount + t ) + l ]; b >= 0xfe )
-						res.push_back( l + ( b == 0xfe ? 2 : 1 ) ), l = 255;
+						res.push_back( l + ( b == 0xff ? 2 : 1 ) ), l = 255;
 		return res;
 	}
 
@@ -596,7 +606,7 @@ namespace Editor
 	{
 		auto			it		  = std::find_if( di.GetTableDefinitions().begin(), di.GetTableDefinitions().end(),
 												  [ & ]( const DriverInfo::TableDefinition& td )
-												  { return ( td.m_ID == ( uint8_t ) ATMDS4::TableID::SONG ); } );
+												  { return ( td.m_ID == ( uint8_t ) ATMDS_4::SONG ); } );
 		const auto		song_list = it->m_Address;
 		const auto		song_cols = it->m_ColumnCount;
 		const auto		sa		  = di.GetMusicData().m_Sequence00Address;
