@@ -53,14 +53,12 @@
 
 //
 //	Player-Variablen:
-//	-	ich habe es so eingerichtet, dass die Player-Variablen anhand der "erübrigbaren" Zeropage-
-//		Adressen automatisiert angelegt werden.
-//	-	bei einigen Operationen gibt es entsprechend bedingte Assembly, je nachdem, ob etwas in der
-//		Zeropage liegend einfacher behandelt werden kann.  Beispielsweise iny;sty zp,x ist eine
-//		sehr gute Player-Optimierung für Positionszeiger/Indices.  Diese werden auch zuerst in der
-//		Zeropage angelegt, sofern genügend Platz geliefert wird
-//	-	Minimum sind natürlich 2 aneinander liegende ZP-Adressen - drunter geht es nicht!
-//
+//	- die ursprüngliche Idee der unterschiedlichen Zuordnung der Variablen durch PreProcessor bzw.
+//	  Javascript ist im Grunde genommen viel zu verkomplizierender Zucker.
+//	- die Grundanforderung an einen Driver ist, in sich geschlossen zu sein und die minimale Menge
+//	  an Zeropage zu nutzen.  Dabei bleiben wir:
+//		- 2 zp's direkt benachbart - NO SHADOWING - do it yourself!
+//		- Player-Variablen nach Bedarf, Anordnung aligned …
 
 //
 //	Illegale Opcodes:
@@ -73,5 +71,11 @@
 //		$80: DOP #imm 		NOP fetching 2nd byte before progressing
 //		$0c: TOP abs		NOP fetching full address before progressing
 //
-.pseudocommand dop {	.byte $80	}
-.pseudocommand top {	.byte $0c	}
+// Für die Prüfung, welche "illegals" verwendet wurden, muss für jeden "gefundenen" op
+// ein Pseudo-Kommando angelegt werden, damit der Assembler zum Nächsten "springt".
+// .pseudocommand dop {	.byte $80	}
+// .pseudocommand top {	.byte $0c	}
+// .pseudocommand sbx imm {.byte $cb, imm.getValue()	}
+// .print "illegals as .pseudocommand: 'sbx'"
+
+.print "no illegals were '.pseudocommand'ed."

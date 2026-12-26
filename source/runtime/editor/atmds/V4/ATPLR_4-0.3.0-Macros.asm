@@ -172,7 +172,8 @@
 	.label @ct_pos					= cur++
 	.label @ct_delay				= cur++
     // finally, update pc to jump over those variables.
-    .fill ( (cur + 21) - base ), 0
+	.const block2size				= (cur + 21) - base
+    .fill block2size, 0
 }
 .macro InsertFreqTable()
 {

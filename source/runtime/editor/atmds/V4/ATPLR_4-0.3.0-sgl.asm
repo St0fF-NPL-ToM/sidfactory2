@@ -113,20 +113,16 @@ player_perform_init:	.break
 #endif
 						tay					// save song table index in Y
 
-				// reset all variables to zero
-						ldx #max( zpVars, dataCount ) - 1
-				init_clrlp:
-				.if ( zpVars > 20) {
-					.if ( zpVars < dataCount ) {
-						cpx #zpVars
-						bcs !+
-					}
-						sta ZP + zpCount - zpVars,x
-					!:
-				}
-						sta player_variables,x
-						dex
-		bit_4:			bpl init_clrlp
+						and #0				// reset all variables to zero
+						tax					// this also resets the "demo marker"
+					!:	sta player_variables-1,x
+						cpx #dataCount
+						inx
+						bcc !-
+						ldx #player_perform_play-varBlock2-1
+					!:	sta varBlock2,x		// there are 2 block of variables,
+						dex					// so they don't span pages
+		bit_4:			bpl !-
 #if EDITOR_LAYOUT
 						lda _init-2,y
 						sta ini_tcs
@@ -208,6 +204,7 @@ player_perform_init:	.break
 /*===========================================================================================================
 	Player - Variables: 4 Tracks mean all blocks are 28 Bytes - we've go too many and need to split up …   */
 	.memblock "Player Variables 2nd block"
+	varBlock2:
 	produce_assembler_variables_second()
 /*===========================================================================================================
 	Play ... das Herz des Players - Spaghetti-Code vom Feinsten zur Wegoptimierung von Unterfunktionsaufrufen

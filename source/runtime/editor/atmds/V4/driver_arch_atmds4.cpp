@@ -257,8 +257,9 @@ namespace Editor
 			int			  row{ -1 };
 			const auto	  SeqID = o.GetId();
 			const uint8_t NoHR = 0x80, CMD = 0x40, NoFRQ = 0x20, SetBase = 0x80;
+
 			if ( m_SequenceInfo.size() <= SeqID ) InitSeqDataFromMemoryIfAvailable( o );
-			return { 0, 0, 0xff, 0xff, true };
+
 			const auto& info = m_SequenceInfo.at( SeqID );
 			nb = info.baseFrq, cb = info.baseCmd;
 			while ( src < inTernalBuffer + info.size ) {
@@ -278,7 +279,7 @@ namespace Editor
 				// Pause setup variants: %1x1xxxxx
 				if ( ( b0 & ( NoHR | NoFRQ ) ) == ( NoHR | NoFRQ ) ) {
 					// Read sentinel and duration
-					D += ( ( b0 >> 1 ) & 7 ) + 1;
+					D += ( ( b0 >> 1 ) & 7 );
 					switch ( b0 & 0b00010001 ) {
 						case 0:
 							E.m_Payload = m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Empty );
