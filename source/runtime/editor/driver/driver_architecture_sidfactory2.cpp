@@ -34,6 +34,21 @@ namespace Editor
 		return ( bool ) tgt;
 	}
 
+	bool DriverArchitectureSidFactory2::InitializeEmpty( CPU* inCPUMemory )
+	{
+		FOUNDATION_ASSERT( inCPUMemory != nullptr );
+		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
+
+		return true;
+	}
+	uint8_t DriverArchitectureSidFactory2::InitializeSong( CPU* inCPUMemory )
+	{
+		FOUNDATION_ASSERT( inCPUMemory != nullptr );
+		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
+
+		return 0xff;
+	}
+
 	void DriverArchitectureSidFactory2::SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress )
 	{
 		FOUNDATION_ASSERT( inCPUMemory != nullptr );

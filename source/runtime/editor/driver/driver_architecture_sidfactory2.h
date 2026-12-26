@@ -17,6 +17,8 @@ namespace Editor
 		EventsPackedRowPos		 GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
 															 uint8_t* m_Data, uint16_t m_PackedSize ) const override;
 
+		bool					 InitializeEmpty( CPU* inCPUMemory ) override;
+		uint8_t					 InitializeSong( CPU* inCPUMemory ) override;
 		void SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,

@@ -1297,42 +1297,60 @@ player_code_end:
 //	das Editor-Speicherlayout soll kompiliert werden!
 //	-----------------------------------------------------------------------------------------------
 #if EDITOR_LAYOUT
-	.if ( $1a00 < * ) .print "Driver too long"
-	.label _seq_size 	= $1a00
-	.label _seq_insdur	= _seq_size+128
-	.label _seq_frqbase = _seq_insdur+128
-	.label _seq_cmdbase = _seq_frqbase+128
-	.label _ord_lo		= _seq_cmdbase+128		// 4 * 8
-	.label _ord_hi		= _ord_lo + 4*8
-	.label _init		= _ord_hi + 4*8			// 4 * 8
-	.label _groove		= _init + 4*8			// what's left …
-	.label _cmd_id		= (_groove + $100) & $ff00
-	.label _cmd_param	= _cmd_id+128
-	.label _ins_flags	= _cmd_param+128
-	.label _ins_ti		= _ins_flags + 64
-	.label _ins_fx		= _ins_ti + 64
-	.label _ins_xi		= _ins_fx + 64
-	.label _ins_par0	= _ins_xi + 64
-	.label _ins_par1	= _ins_par0 + 64
-	.label _cumInit_c0	= _ins_par1 + 64
-	.label _cumInit_c1	= _cumInit_c0 + 64
-	.label _effect_c0	= _cumInit_c1 + 64
-	.label _effect_c1	= _effect_c0+128
-	.label _seq_lo		= _effect_c1+128
-	.label _seq_hi		= _seq_lo+128
-	.label _params_c0	= _seq_hi+128
-	.label _params_c1	= _params_c0 + 256
-	.label _arp_c0		= _params_c1 + 256
-	.label _arp_c1		= _arp_c0 + 256
-	.label _sweep_c0	= _arp_c1 + 256
-	.label _sweep_c1	= _sweep_c0 + 256
-	.label _sweep_c2	= _sweep_c1 + 256
-	.label _control_c0	= _sweep_c2 + 256
-	.label _control_c1	= _control_c0 + 256
-	.label _control_c2	= _control_c1 + 256
-	.label _order0		= _control_c2 + 256
-	.print "Order_0 @ " + toHexString( _order0 )
+	.const AllTableSizes = (
+		128*(256 + 6) + 	// sequences
+		32*(256 + 3) + 		// orders / init
+		(256 - 12 * 8) + 	// groove
+		128*4	+			// command / effect
+		64*8	+			// instruments / cumInit
+		256*10				// rest of tables
+	)
+	.errorif ( ($d000 - AllTableSizes) < * ), "Driver too long"
 
-	.label _seq0		= _order0 + 256 * 4 * 8
+	* = ($d000 - AllTableSizes) "single empty song editor layout"
+
+	_seq_size:		.byte 1,1,1,1 ; .fill 124, 0
+	_seq_insdur:	.byte 15,15,15,15 ; .fill 124, 0
+	_seq_frqbase:	.fill 128, 0
+	_seq_cmdbase:	.fill 128, 0
+	_ord_lo:		.fill 32, <(_order0 + $100 * i)
+	_ord_hi:		.fill 32, >(_order0 + $100 * i)
+	_init:			.byte 0,15,11,0 ; .fill 28, 0
+	_groove:		.byte $85 ; .fill (256 - 12 * 8 - 1), 0
+	_cmd_id:		.fill 128, 0
+	_cmd_param:		.fill 128, 0
+	_ins_flags:		.fill 64, 0
+	_ins_ti:		.fill 64, 0
+	_ins_fx:		.fill 64, 0
+	_ins_xi:		.fill 64, 0
+	_ins_par0:		.fill 64, 0
+	_ins_par1:		.fill 64, 0
+	_cumInit_c0:	.fill 64, 0
+	_cumInit_c1:	.fill 64, 0
+	_effect_c0:		.fill 128, 0
+	_effect_c1:		.fill 128, 0
+	_seq_lo:		.fill 128, <(_seq0 + 256*i)
+	_seq_hi:		.fill 128, >(_seq0 + 256*i)
+	_params_c0:		.fill 256, 0
+	_params_c1:		.fill 256, 0
+	_arp_c0:		.fill 256, 0
+	_arp_c1:		.fill 256, 0
+	_sweep_c0:		.fill 256, 0
+	_sweep_c1:		.fill 256, 0
+	_sweep_c2:		.fill 256, 0
+	_control_c0:	.fill 256, 0
+	_control_c1:	.fill 256, 0
+	_control_c2:	.fill 256, 0
+	_order0:		.byte 0, $ff ; .fill 254, 0
+					.byte 1, $ff ; .fill 254, 0
+					.byte 2, $ff ; .fill 254, 0
+					.byte 3, $ff ; .fill 254, 0
+					.fill 28 * 256, 0
+	_seq0:			.byte $a0 ; .fill 255, 0
+					.byte $a0 ; .fill 255, 0
+					.byte $a0 ; .fill 255, 0
+					.byte $a0 ; .fill 255, 0
+					.fill 124 * 256, 0
+	.print "Order_0 @ " + toHexString( _order0 )
 	.print "Sequence_0 @ " + toHexString( _seq0 )
 #endif

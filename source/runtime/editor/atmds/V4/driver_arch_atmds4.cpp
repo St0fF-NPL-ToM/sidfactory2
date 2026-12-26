@@ -1,5 +1,6 @@
 #include "driver_arch_atmds4.h"
 
+#include "utils/logging.h"
 #include "runtime/editor/global_constants.h"
 #include "runtime/editor/driver/driver_info.h"
 #include "runtime/emulation/cpumemory.h"
@@ -9,11 +10,12 @@
 #include "foundation/base/assert.h"
 
 #include <algorithm>
-#include <regex>
+#include <set>
 
 namespace Editor
 {
 #define SN SentinelType::NoSentinel
+#define log( ... ) Utility::Logging::instance().Info( __VA_ARGS__ )
 
 	template < int bits >
 	struct rng
@@ -210,7 +212,9 @@ namespace Editor
 
 	EventsUnpackResult DriverArchitectureATMDS4::UnpackEvents( IDataSourceEvents& o, uint8_t* inTernalBuffer )
 	{
-		if ( typeid( o ) == typeid( DataSourceOrderList ) ) {
+		if ( &o.m_EventDef == &m_OrderEvents )
+		{
+			log( "unpack order #%x", o.GetSourceAddress() );
 			// Lies den Eingabestrom eines Tracks … ACHTUNG: Repeat nicht vergessen!
 			unsigned			 index{}, pos{};
 			std::map< int, int > rowStarts;
@@ -246,7 +250,9 @@ namespace Editor
 			r.m_Length			  = index + 1;
 			r.m_PackingErrorState = ( pos >= MAX_ORDER_PACKED_SIZE );
 			return r;
-		} else {
+		}
+		else
+		{
 			uint8_t *	  src{ inTernalBuffer }, D{}, lcs{ 0xff }, lis{ 0xff }, nb, cb;
 			int			  row{ -1 };
 			const auto	  SeqID = o.GetId();
@@ -519,6 +525,57 @@ namespace Editor
 		return ir;
 	}
 
+	bool DriverArchitectureATMDS4::InitializeEmpty( CPU* inCPUMemory )
+	{
+		FOUNDATION_ASSERT( inCPUMemory != nullptr );
+		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
+		// What exactly does "empty" mean?  "Prepare an initial memory configuration", I'd say …
+		// -> completely empty sequences: length == 0 - actually, we can zero all memory, first
+		inCPUMemory->Set( 0x0, ATMDS_4::_seq_size, ATMDS_4::_seq0 + 128 * 256 - ATMDS_4::_seq_size );
+		return InitializeSong( inCPUMemory ) == 0; // but I guess one song should be initialized
+	}
+
+	uint8_t DriverArchitectureATMDS4::InitializeSong( CPU* inCPUMemory )
+	{
+		FOUNDATION_ASSERT( inCPUMemory != nullptr );
+		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
+		// Initialize the next song: as the initial memory setup is "all zeroed", we only need to
+		//	check the _init list and _ord_lo/_ord_hi for existing songs.
+		//	_init: first byte should never be < 3 - so this is indeed a "song in use - indicator"
+		int song{};
+		while ( song < 8 && inCPUMemory->GetByte( ATMDS_4::_init + 4 * song ) ) ++song;
+		if ( song < 8 ) { // let's set up a new song with a decent speed.  This currently is a
+						  // single-speed driver, so multispeed stays disabled.
+			static const uint8_t init_init[] = { 5, 15, 11, 0 };
+			// We cannot use SF2's variant, which simply sets sequence #0 on all tracks, initially.
+			// As the filter track may not play well with sequences not meant for it (it does with
+			// empty ones, though).
+			// So, the strategy is as follows:
+			// 	- there is no "empty sequence for everywhere"
+			//	- init the tracks with the first unused sequences "made empty."
+			//	- let the musician take his choices, but initially work on 4 fresh tracks.
+			m_SequenceUsage					 = CreateSequenceUsageCount( inCPUMemory );
+			int	 o1{ 0 };
+			auto it = m_SequenceUsage.begin();
+			while ( it != m_SequenceUsage.end() && *it > 0 ) ++it, ++o1;
+			if ( o1 + 3 < 128 ) { // cannot create an empty song without enough sequences left.
+				// First: prepare init data (the same for all songs, adjustable in the editor.)
+				inCPUMemory->SetData( ATMDS_4::_init + 4 * song, init_init, sizeof( init_init ) );
+				uint16_t oadr = ATMDS_4::_order0 + song * 4 * 256;
+				// Now, prepare the orders and first empty sequences, which are looped.
+				for ( int track{}; track < 4; ++track ) {
+					inCPUMemory->SetByte( ATMDS_4::_ord_lo + song * 4 + track, oadr & 0xff );
+					inCPUMemory->SetByte( ATMDS_4::_ord_hi + song * 4 + track, ( oadr >> 8 ) & 0xff );
+					SetEmptySequence( inCPUMemory, ATMDS_4::_seq0 + 256 * o1 );
+					inCPUMemory->SetByte( oadr, o1++ );
+					inCPUMemory->SetByte( oadr, m_OrderEvents.GetSentinel( SentinelType::Loop, Semantic::Parameter ) );
+					inCPUMemory->SetByte( oadr, 0 );
+				}
+			} else return 0xff;
+			return song;
+		} else return 0xff;
+	}
+
 	void DriverArchitectureATMDS4::SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress )
 	{
 		FOUNDATION_ASSERT( inCPUMemory != nullptr );
@@ -602,125 +659,61 @@ namespace Editor
 	bool DriverArchitectureATMDS4::Supports( AdditionalFeatures feat ) const noexcept
 	{ return ( feat == AdditionalFeatures::VirtualDataTables ); };
 
-	void DriverArchitectureATMDS4::UpdateVirtualTableMemory( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
+	void DriverArchitectureATMDS4::ReadVirtualTablesFromMem( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
 	{
-		auto			it		  = std::find_if( di.GetTableDefinitions().begin(), di.GetTableDefinitions().end(),
-												  [ & ]( const DriverInfo::TableDefinition& td )
-												  { return ( td.m_ID == ( uint8_t ) ATMDS_4::SONG ); } );
-		const auto		song_list = it->m_Address;
-		const auto		song_cols = it->m_ColumnCount;
-		const auto		sa		  = di.GetMusicData().m_Sequence00Address;
-		char			tmp[ 256 ], ts[ 256 ];
+		/*	Virtual Tables in ATMDS-4 ?
+			→ the sector information table is such a "virtual" table, as it is built and managed by the tracker/driver
+			→ ord_lo, ord_hi, sec_lo, sec_hi need to get sat up manually by now (but those virtuals are basic)
 
-		ATMDS4TrackCmd	tcmd;
-		ATMDS4SectorCmd scmd;
-		auto&			tate = di.GetAuxilaryDataCollection().GetTableText();
+			READ MEMORY	*/
+		const auto sn = di.GetMusicData().m_SequenceCount;
+		m_SequenceInfo.resize( sn );
+		for ( int si = 0; si < sn; ++si ) {
+			auto& i		 = m_SequenceInfo[ si ];
+			i.size		 = mem.GetByte( ATMDS_4::_seq_size + si );
+			i.baseFrq	 = mem.GetByte( ATMDS_4::_seq_frqbase + si );
+			i.baseCmd	 = mem.GetByte( ATMDS_4::_seq_cmdbase + si );
+			const auto c = mem.GetByte( ATMDS_4::_seq_insdur + si );
+			i.minDur	 = c & 0x1f;
+			i.insBank	 = c & 0x20;
+			i.packable	 = i.size > 0 ? SI::Packed : SI::Packable;
+		}
+	}
 
-		// alway re-initialize sequence usage counter, as we have to update them anyways
-		// to keep track if a sequence was already processed.
-		m_SequenceUsage.resize( di.GetMusicData().m_SequenceCount, 0 );
+	bool DriverArchitectureATMDS4::WriteVirtualTablesToMem( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
+	{
+		const auto sn = di.GetMusicData().m_SequenceCount;
+		for ( int s = 0; s < sn; ++s )
+			if ( const auto& si = m_SequenceInfo[ s ]; si.packable == SI::Packed ) { // only update packed infos.
+				mem.SetByte( ATMDS_4::_seq_size + s, si.size );
+				mem.SetByte( ATMDS_4::_seq_frqbase + s, si.baseFrq );
+				mem.SetByte( ATMDS_4::_seq_cmdbase + s, si.baseCmd );
+				mem.SetByte( ATMDS_4::_seq_insdur + s, si.insBank | si.minDur );
+			}
+		return true;
+	}
 
-		// parse all songs, all tracks, all used sequences …
-		for ( int song = 0; song < 4; song++ ) {
-			const auto track_pointers = song_list + ( song_cols * song );
-			for ( int track = 0; track < 3; track++ ) {
+	std::vector< int > DriverArchitectureATMDS4::CreateSequenceUsageCount( const CPU* mem ) const noexcept
+	{
+		std::vector< int > res( 128, 0 );
+		uint8_t			   tmp[ 256 ];
+		for ( int song = 0; song < 8; song++ ) {
+			for ( int track = 0; track < 4; track++ ) {
+				auto addr = mem->GetByte( ATMDS_4::_ord_lo + track + 4 * song )
+							| ( mem->GetByte( ATMDS_4::_ord_hi + track + 4 * song ) << 8 );
 				// use the song track data pointer to retrieve the track address
-				const auto tp = mem.GetWord( track_pointers + 2 * track );
-				// then get the track into easily accessible local mem
-				mem.GetData( tp, tmp, 256 );
-
-				// parse one track only regarding commands, but increment sequence usage count!
-				for ( int pos = 0, trow = 0; pos < 256; pos++ ) {
-					const uint8_t T = tmp[ pos ];
-					// SPD command?
-					if ( ( T > 0x60u ) && ( T < 0x80u ) ) tcmd.set( ATMDS4_CMD::uses_S, T & 0x1f );
-					// VOL command?
-					if ( ( T > 0xe0u ) && ( T < 0xf0u ) ) tcmd.set( ATMDS4_CMD::uses_V, T & 0x0f );
-					// Sector
-					if ( T < 0x60u ) {
-						// find rowCmd, as row is finished with a sector id appearing - or push the new command
-						if ( tcmd.m_c0 > 0 ) {
-							auto id = m_TrackEventDef.GetTrackCommandIndex( tcmd );
-							if ( id < 0 ) {
-								m_TrackEventDef.m_OrderCommands.push_back( tcmd );
-								tate.SetText( int( ATMDS4::TableID::TRACK_CMD ),
-											  m_TrackEventDef.m_OrderCommands.size() - 1,
-											  std::format( "{:s} - {}@{}", ( std::string ) tcmd, track, trow ) );
-							} else {
-								const auto& os = tate.GetText( int( ATMDS4::TableID::TRACK_CMD ), id );
-								std::smatch ma;
-								std::regex_match( os, ma, std::regex{ std::format( "{}@", track ) } );
-								tate.SetText( int( ATMDS4::TableID::TRACK_CMD ), id,
-											  ma.ready() ? std::format( "{:s},@{}", os, trow )
-														 : std::format( "{:s}, {}@{}", os, track, trow ) );
-							}
-							tcmd = {};
-						}
-						// now, parse the sector in case it wasn't encountered, before …
-						if ( m_SequenceUsage.at( T ) == 0 ) {
-							mem.GetData( sa + ( 0x100 * T ), ts, 256 );
-							for ( int sr{}, sp{}; sp < 256; sp++ ) {
-								const uint8_t S = ts[ sp ];
-								if ( S < 0x60u || S >= 0xfcu ) // row-end
-								{ // row-end always makes a command "finished" - find or insert.
-									if ( scmd.m_Uses != ATMDS4_CMD::none ) {
-										auto it = std::find( m_SectorEventDef.m_SequenceCommands.begin(),
-															 m_SectorEventDef.m_SequenceCommands.end(), scmd );
-										if ( it == m_SectorEventDef.m_SequenceCommands.end() ) {
-											m_SectorEventDef.m_SequenceCommands.push_back( scmd );
-											tate.SetText( int( ATMDS4::TableID::SECTOR_CMD ),
-														  m_SectorEventDef.m_SequenceCommands.size() - 1,
-														  std::format( "{:s} - {}@{}", ( std::string ) scmd, T, sr ) );
-										} else {
-											const auto	id = it - m_SectorEventDef.m_SequenceCommands.begin();
-											const auto& os = tate.GetText( int( ATMDS4::TableID::SECTOR_CMD ), id );
-											std::smatch ma;
-											std::regex_match( os, ma, std::regex{ std::format( "{}@", T ) } );
-											tate.SetText( int( ATMDS4::TableID::SECTOR_CMD ), id,
-														  ma.ready() ? std::format( "{:s},@{}", os, sr )
-																	 : std::format( "{:s}, {}@{}", os, T, sr ) );
-										}
-										scmd.clear();
-									}
-									sr++;					 // increment row (why?)
-									if ( S == 0xffu ) break; // end of sequence marker?
-								} else if ( S < 0x80u ) {	 // glide table index and target note
-									scmd.set( ATMDS4_CMD::uses_G, S & 0x1f );
-									scmd.set( ATMDS4_CMD::none, ts[ ++sp ] );
-									// after the glide-fx, sp points to the respective note
-								} else if ( S == 0xf6u ) scmd.set( ATMDS4_CMD::uses_FP, ts[ ++sp ] );
-								else if ( S == 0xf7u ) scmd.set( ATMDS4_CMD::uses_PP, ts[ ++sp ] );
-								else if ( S == 0xf8u ) scmd.set( ATMDS4_CMD::uses_FF, ts[ ++sp ] );
-								else if ( S == 0xf9u ) scmd.set( ATMDS4_CMD::uses_SR, ts[ ++sp ] );
-								else if ( S == 0xfau ) scmd.set( ATMDS4_CMD::uses_AD, ts[ ++sp ] );
-								// all other commands are single byte, thus we can ignore them.
-							}
-						}
-						m_SequenceUsage[ T ]++;
-						trow++;
+				if ( addr ) { // is an order not "memorized, it does not yet exist."
+					mem->GetData( addr, tmp, 256 );
+					for ( int pos = 0; pos < 256; pos++ ) {
+						// Sector → reset row command
+						if ( tmp[ pos ] <= m_OrderEvents.m_Payload.m_Value.m_Maximum ) res[ tmp[ pos ] ]++;
+						else if ( tmp[ pos ] >= m_OrderEvents.GetSentinel( SentinelType::Stop, Semantic::Parameter ) )
+							pos = 255;
 					}
-					// Song/Jump/Stop
-					if ( T >= 0xF0u ) break;
 				}
 			}
 		}
-		// Command Tables sollten nun vollständig gebaut sein ... also übertragen.
-		const auto& td = di.GetTableDefinitions();
-		for ( const auto& t: td ) {
-			auto SET = [ & ]( unsigned inAddress, const void* inSourceBuffer, unsigned inSourceBufferCount,
-							  unsigned inElementSize )
-			{
-				if ( inSourceBufferCount > 0 )
-					mem.SetData( inAddress, inSourceBuffer, inSourceBufferCount * inElementSize );
-				else mem.Set( inAddress, 0, t.m_RowCount * t.m_ColumnCount );
-			};
-			if ( t.m_ID == static_cast< uint8_t >( ATMDS4::TableID::TRACK_CMD ) )
-				SET( t.m_Address, m_TrackEventDef.m_OrderCommands.data(), m_TrackEventDef.m_OrderCommands.size(),
-					 sizeof( ATMDS4TrackCmd ) );
-			else if ( t.m_ID == static_cast< uint8_t >( ATMDS4::TableID::SECTOR_CMD ) )
-				SET( t.m_Address, m_SectorEventDef.m_SequenceCommands.data(),
-					 m_SectorEventDef.m_SequenceCommands.size(), sizeof( ATMDS4SectorCmd ) );
-		}
+		return res;
 	}
 
 	std::vector< int >
@@ -728,28 +721,7 @@ namespace Editor
 													 const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
 		if ( m_SequenceUsage.empty() ) {
-			// this should not happen, but the code pre-existed anyways
-			auto&			   md = di.GetMusicData();
-			std::vector< int > res( md.m_SequenceCount, 0 );
-			auto			   it = std::find_if( di.GetTableDefinitions().begin(), di.GetTableDefinitions().end(),
-												  [ & ]( const DriverInfo::TableDefinition& td )
-												  { return ( td.m_ID == ( uint8_t ) ATMDS4::TableID::SONG ); } );
-			const auto		   song_list = it->m_Address;
-			uint8_t			   tmp[ 256 ];
-			for ( int song = 0; song < 4; song++ ) {
-				const auto track_pointers = song_list + 8 * song;
-				for ( int track = 0; track < 3; track++ ) {
-					// use the song track data pointer to retrieve the track address
-					const auto tp = mem.GetWord( track_pointers + 2 * track );
-					mem.GetData( tp, tmp, 256 );
-					for ( int pos = 0; pos < 256; pos++ ) {
-						// Sector → reset row command
-						if ( tmp[ pos ] < 0x60u ) res[ tmp[ pos ] ]++;
-						else if ( tmp[ pos ] >= 0xf0 ) pos = 255;
-					}
-				}
-			}
-			return res;
+			return CreateSequenceUsageCount( static_cast< const CPU* >( &mem ) );
 		} else return m_SequenceUsage;
 	}
 
@@ -757,25 +729,17 @@ namespace Editor
 	DriverArchitectureATMDS4::GetEndOfMusicDataAddress( const DriverInfo&						  di,
 														const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
-		return 0xb4c0; // in case the sequence pointer tables are located in editor layout, they're behind the
-					   // last seq
+		const auto su = GetSequenceUsageCount( di, mem );
+		int		   s  = su.size() - 1;
+		for ( ; s >= 0; --s )
+			if ( su[ s ] && m_SequenceInfo[ s ].packable == SI::Packed ) break;
+		if ( s >= 0 ) return ATMDS_4::_seq0 + 256 * ( s ) + m_SequenceInfo[ s ].size;
+		else return 0; // cannot figure out top addr.
 	}
 
 	uint16_t DriverArchitectureATMDS4::GetSequenceLength( uint8_t inSequenceIndex, const DriverInfo& di,
 														  const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
-	{
-		auto&	 md = di.GetMusicData();
-		uint16_t s0 = md.m_Sequence00Address + md.m_SequenceSize * inSequenceIndex;
-		for ( int l = 0; l < md.m_SequenceSize; ++l ) {
-			const auto C = mem.GetByte( s0 + l );
-			if ( C == 0xff ) return l + 1;
-			else if ( C >= 0xf6 && C < 0xfb ) ++l; // Commands with additional parameters
-			else if ( C >= 0x60 && C < 0x80 )
-				++l; // which could be 0xff's
-					 // any other byte value is consumed "as is" and does not mean "end".
-		}
-		return 256;
-	}
+	{ return m_SequenceInfo[ inSequenceIndex ].size; }
 
 	uint8_t DriverArchitectureATMDS4::GetFirstUnusedSequenceIndex(
 		const DriverInfo& di, const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
@@ -783,25 +747,18 @@ namespace Editor
 		auto sc = GetSequenceUsageCount( di, mem );
 		for ( int i{}; i < sc.size(); ++i )
 			if ( sc[ i ] == 0 ) return i;
-		return 0x60;
+		return 0xff;
 	}
 
 	uint8_t
 	DriverArchitectureATMDS4::GetFirstEmptySequenceIndex( const DriverInfo&							di,
 														  const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
-		// so what is an empty sequence??? I'd say anything containing: dur,pause,end or dur,off,end
-		auto&	 md = di.GetMusicData();
-		uint16_t s0 = md.m_Sequence00Address;
-		uint8_t	 tmp[ 3 ];
-		for ( int s{}; s < md.m_SequenceCount; ++s ) {
-			mem.GetData( s0 + md.m_SequenceSize * s, tmp, 3 );
-			// Mask out duration value (using 0xc0 to receive 0x80 for dur, and masking
-			// the reset-indicator on the pause to get a pause/gate difference)
-			if ( ( tmp[ 0 ] & 0xc0 ) == 0x80	/* DUR masked out */
-				 && ( tmp[ 1 ] / 0xfd ) == 0xfc /* mask away the reset bit to receive a pause */
-				 && tmp[ 2 ] == 0xff )
-				return s;
+		// so what is an empty sequence???
+		// Empty is either size==0, or a one-byter "$a0" as "sat up by makeEmptySeq"
+		for ( int i = 0; i < 128; ++i ) {
+			const auto b = mem.GetByte( ATMDS_4::_seq_size + i );
+			if ( i < 2 ) return i;
 		}
 		return 0xff;
 	}
@@ -818,29 +775,104 @@ namespace Editor
 	uint8_t DriverArchitectureATMDS4::GetHighestInstrumentIndexUsed(
 		const DriverInfo& di, const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
-		uint8_t ins = 0xff;
-		auto&	md	= di.GetMusicData();
-		auto	sc	= GetSequenceUsageCount( di, mem );
-		for ( int i = sc.size() - 1; i > 0; --i )
-			if ( sc[ i ] > 0 ) { // check all used sequences
-				uint16_t s0 = md.m_Sequence00Address + md.m_SequenceSize * i;
-				for ( int l = 0; l < md.m_SequenceSize; ++l ) {
-					const auto C = mem.GetByte( s0 + l );
-					if ( C == 0xff ) l = md.m_SequenceSize;
-					else if ( C >= 0xf6 && C < 0xfb ) ++l; // Commands with additional parameters
-					else if ( C >= 0x60 && C < 0x80 ) ++l; // which could be 0xff's
-					else if ( C >= 0xc0 && C < 0xe0 ) {
-						if ( ins == 0xff ) ins = C & 0x1f;
-						else ins = std::min( ins, uint8_t( C & 0x1f ) );
+		// ATMDS-4 interprets Filter-Instruments as Instruments as well, they have the same
+		// byte-design for that matter, but get used quite differently:
+		//	- a "standard" instrument on track 1,2,3 may refer a filter instrument
+		//	  - in case it does, that filter instrument is also used, although it might never
+		//		be "selected" on the filter track.
+		//	So, the traversal needs to be done differently:
+		//	- for all songs
+		//	  - for all osc-tracks
+		//	    - record instrument usage
+		//		- upon instrument usage, also note played filter instruments
+		//	  - filter-track: record instrument usage
+		//	- sequences already visited need not be processed, twice.
+		std::set< int > seq_done; // prep: seq-marker
+		uint8_t			ins_max = 0x0;
+		for ( int s = 0; s < 8; s++ ) {		// parse song
+			for ( int v = 0; v < 4; ++v ) { // parse orders
+				const auto oadr =			// read song order address table …
+					mem.GetByte( ATMDS_4::_ord_lo + 4 * s + v ) | ( mem.GetByte( ATMDS_4::_ord_hi + 4 * s + v ) << 8 );
+				int		opos{};
+				uint8_t seq;
+				while ( ( seq = mem.GetByte( oadr + opos ) )
+						< m_OrderEvents.GetSentinel( SentinelType::Stop, Semantic::Parameter ) )
+				{
+					if ( ( seq < 128 ) && ( !seq_done.contains( seq ) ) ) {
+						// parse sequence: retrieve ins_base and size
+						const uint8_t insbank = mem.GetByte( ATMDS_4::_seq_insdur + seq ) & 0x20;
+						const uint8_t seqsize = mem.GetByte( ATMDS_4::_seq_size + seq );
+						int			  spos{};
+						while ( spos < seqsize ) {
+							uint16_t w	= mem.GetWord( ATMDS_4::_seq0 + spos );
+							uint8_t	 b0 = w & 0xff, b1 = ( w >> 8 ) & 0xff;
+							if ( b0 & ATMDS_4::SEQ_NoHR ) {			 // no instrument on non-attacks
+								if ( b0 & ATMDS_4::SEQ_CMD ) ++spos; // take care of 2-byte-variants
+							} else {
+								if ( b0 & ATMDS_4::SEQ_NoFRQ ) {				 // Instrument is always given, first,
+									const uint8_t ins = insbank | ( b0 & 0x1f ); // thus NoFRQ is its "indicator"
+									ins_max			  = std::max( ins_max, ins );
+									if ( v < 3 ) { // non-Filter Tracks: check Instrument's 'XI',
+												   // which would be the Filter Instrument used.
+										if ( const uint8_t xi = mem.GetByte( ATMDS_4::_ins_xi + ins ); xi < 128 )
+											ins_max = std::max( ins_max, xi );
+									}
+									// all-in-all: SEQ_NoFRQ-Commands are Attacks, as such with a following byte
+									++spos;
+								} else // other 2-byte-attacks: have a command
+									if ( b0 & ATMDS_4::SEQ_CMD ) ++spos;
+							}
+							++spos;
+						}
 					}
 				}
 			}
-		return ins;
+		}
+		return ins_max;
 	}
 
 	uint8_t
 	DriverArchitectureATMDS4::GetHighestCommandIndexUsed( const DriverInfo&							di,
 														  const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
-	{ return m_SectorEventDef.m_SequenceCommands.size() - 1; }
+	{
+		std::set< int > seq_done; // prep: seq-marker
+		uint8_t			cmd_max = 0x0;
+		for ( int s = 0; s < 8; s++ ) {		// parse song
+			for ( int v = 0; v < 4; ++v ) { // parse orders
+				const auto oadr =			// read song order address table …
+					mem.GetByte( ATMDS_4::_ord_lo + 4 * s + v ) | ( mem.GetByte( ATMDS_4::_ord_hi + 4 * s + v ) << 8 );
+				int		opos{};
+				uint8_t seq;
+				while ( ( seq = mem.GetByte( oadr + opos ) )
+						< m_OrderEvents.GetSentinel( SentinelType::Stop, Semantic::Parameter ) )
+				{
+					if ( ( seq < 128 ) && ( !seq_done.contains( seq ) ) ) {
+						// parse sequence: retrieve cmd_base and size
+						const uint8_t seqsize = mem.GetByte( ATMDS_4::_seq_size + seq );
+						uint8_t		  cmdbase = mem.GetByte( ATMDS_4::_seq_cmdbase + seq );
+						int			  spos{};
+						while ( spos < seqsize ) {
+							uint16_t w	= mem.GetWord( ATMDS_4::_seq0 + spos );
+							uint8_t	 b0 = w & 0xff, b1 = ( w >> 8 ) & 0xff;
+							if ( b0 & ATMDS_4::SEQ_CMD ) {
+								uint8_t cmd = b1 & 0x7f; // get a "full command" just in case
+								if ( ( b0 & ATMDS_4::SEQ_NoHR ) || ( ( b0 & ATMDS_4::SEQ_NoFRQ ) == 0 ) ) {
+									if ( b1 & 0x80 ) cmdbase = cmd;
+								} else { // adjust command, as only 3 bit are given in this row
+									cmd = ( ( b1 & 0b11100000 ) >> 5 ) | cmdbase;
+								}
+								cmd_max = std::max( cmd_max, cmd );
+								++spos;
+							} else { // find other 2-byte-cases: ins + note
+								if ( ( b0 & 0xe0 ) == ATMDS_4::SEQ_NoFRQ ) ++spos;
+							}
+							++spos;
+						}
+					}
+				}
+			}
+		}
+		return cmd_max;
+	}
 
 } // namespace Editor

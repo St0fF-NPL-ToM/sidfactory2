@@ -23,6 +23,7 @@
  *  To be initialized using a sequence command.
  */
 #include "ATMDS_4-const.h"
+#include "runtime/editor/global_constants.h"
 #include "runtime/editor/interfaces/idriver_architecture.h"
 #include "runtime/editor/interfaces/ievent_definition.h"
 #include "runtime/editor/components/component_track.h"
@@ -31,6 +32,20 @@
 
 namespace Editor
 {
+	struct atmds4song
+	{
+		uint8_t	 tempo_index, initial_volume, start_delay_ticks, frame_rate_id;
+		uint16_t trkAddrs[ 4 ];
+		atmds4song( int N, const Emulation::IMemoryRandomReadAccess& mem )
+		{
+			uint8_t tl[ 4 ], th[ 4 ];
+			mem.GetData( ATMDS_4::_init + 4 * ( N &= 7 ), &tempo_index, 4 );
+			mem.GetData( ATMDS_4::_ord_lo + 4 * N, tl, 4 );
+			mem.GetData( ATMDS_4::_ord_hi + 4 * N, th, 4 );
+			for ( int i = 0; i < 4; ++i ) trkAddrs[ i ] = tl[ i ] | ( th[ i ] << 8 );
+		}
+	};
+
 	class DriverArchitectureATMDS4 final : public IDriverArchitecture
 	{
 	  public:
@@ -53,9 +68,11 @@ namespace Editor
 										 Emulation::CPUMemory* inCPUMemory, const DriverInfo& inDriverInfo ) override;
 
 		bool Supports( AdditionalFeatures feat ) const noexcept override;
-		void UpdateVirtualTableMemory( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
-		virtual bool			InitializeEmpty( CPU* inCPUMemory ) override;
-		virtual uint8_t			InitializeSong( CPU* inCPUMemory ) override;
+		void ReadVirtualTablesFromMem( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
+		bool WriteVirtualTablesToMem( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
+
+		bool InitializeEmpty( CPU* inCPUMemory ) override;
+		uint8_t					InitializeSong( CPU* inCPUMemory ) override;
 
 		std::vector< uint16_t > GetOrderListsLength( DRIVER_UTIL_PARAMS ) const noexcept override;
 		std::vector< int >		GetSequenceUsageCount( DRIVER_UTIL_PARAMS ) const noexcept override;
@@ -81,8 +98,9 @@ namespace Editor
 		};
 		SI				   PPSequence( const IDataSourceEvents& inData ) const noexcept;
 		void			   InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) noexcept;
+		std::vector< int > CreateSequenceUsageCount( const CPU* ) const noexcept;
 
-		std::vector< SI >  m_SequenceInfo;
-		std::vector< int > m_SequenceUsage{};
+		std::vector< SI >  m_SequenceInfo{ MAX_SEQUENCE_COUNT };
+		std::vector< int > m_SequenceUsage{ MAX_SEQUENCE_COUNT, 0 };
 	};
 } // namespace Editor

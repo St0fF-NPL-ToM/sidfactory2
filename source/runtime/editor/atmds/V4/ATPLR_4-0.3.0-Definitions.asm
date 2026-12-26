@@ -30,22 +30,26 @@
 		.const E_finish_init	=	%00001000
 
 	//	->	Kommandofestlegungen: diese Kommandos stehen bisher fest, die IDs können noch wechseln.
-		.const cmd_AD			=	0
-		.const cmd_SR			=	3
-		.const cmd_ADSR			=	6
-		.const cmd_ARP			=	9
-		.const cmd_MFX			=	12
-		.const cmd_MSC			=	15
+		.label cmd_AD			=	0
+		.label cmd_SR			=	3
+		.label cmd_ADSR			=	6
+		.label cmd_ARP			=	9
+		.label cmd_MFX			=	12
+		.label cmd_MSC			=	15
 		// globale Kommandos:
-		.const cmd_VOL			=	18
-		.const cmd_SPD			=	21
+		.label cmd_VOL			=	18
+		.label cmd_SPD			=	21
 
-	//	->	Bits je Stimme, die besagen, welche Aktivitäten aktiv sind.
-		.const HR_BIT			= %10000000
-		.const IR_BIT			= %10000000
-		.const OR_BIT			= %01000000
-		.const FX_RST			= %00100000
-		.const XX_RST			= %00010000
+	//	->	Bits je Instrument, die besagen, welche Aktivitäten aktiv sind.
+		.label HR_BIT			= %10000000
+		.label IR_BIT			= %10000000
+		.label OR_BIT			= %01000000
+		.label FX_RST			= %00100000
+		.label XX_RST			= %00010000
+	//	->	Sequence Interpretation: leading Bits:
+		.label SEQ_NoHR			= %10000000
+		.label SEQ_CMD			= %01000000
+		.label SEQ_NoFRQ		= %00100000
 
 //
 //	Player-Variablen:

@@ -24,7 +24,7 @@ namespace Editor
 				// It should be the place to initialize new architectural data.
 				auto da = inDriverInfo.GetDriverArchitecture();
 				if ( da->Supports( IDriverArchitecture::AdditionalFeatures::VirtualDataTables ) )
-					da->UpdateVirtualTableMemory( inDriverInfo, inCPUMemory );
+					da->ReadVirtualTablesFromMem( inDriverInfo, inCPUMemory );
 
 				// Find highest used sequence index
 				const unsigned char highest_sequence_index =

@@ -46,15 +46,15 @@
 	// Type, ID, Name, TextFieldWidth, DataLayout, Properties, InsDelID, CrActID, ColorID, Address, Columns, Rows, visRows
 	.const Tables = List().add(
 		//DriverTable( Generic_Table,     ORDER,      "SongOrders",           0,  RowMajor,       0,                      $ff, $ff, $ff, _orders, 8, 8, 4 ),
-		DriverTable( Generic_Table,     TABLE_IDS.SONG,         "Song",                 32, ColumnMajor,    0,                      $ff, $ff, $ff, _init, 4, 8, 4 ),
-		DriverTable( Instrument_Table,  TABLE_IDS.INSTRUMENT,	"Instruments",          32, ColumnMajor,    LayoutAddVertically,    $ff, $ff, $ff, _ins_flags, 6, 64, 8 ),
-		DriverTable( Generic_Table,     TABLE_IDS.GROOVE,       "Tempo/Groove",         0,  RowMajor,    	0,                      $ff, $ff, $ff, _groove, 160, 1, 8 ),
-		DriverTable( Command_Table,     TABLE_IDS.COMMAND, 	  	"Commands",    			16, RowMajor,       0,    					$ff, $ff, $ff, _cmd_id, 2, 128, 8 ),
-		DriverTable( Generic_Table,     TABLE_IDS.CONTROL,      "ControlTable",         0,  ColumnMajor,    0,                      $ff, $ff, $ff, _control_c0, 3, 256, 10 ),
-		DriverTable( Generic_Table,     TABLE_IDS.ARP,      	"Arpeggios",            0,  ColumnMajor,    0,                      $ff, $ff, $ff, _arp_c0, 2, 256, 10 ),
-		DriverTable( Generic_Table,     TABLE_IDS.SWEEP,     	"SweepTable",           0,  ColumnMajor,    0,                      $ff, $ff, $ff, _sweep_c0, 3, 256, 10 ),
-		DriverTable( Generic_Table,     TABLE_IDS.EFFECT,  	  	"FX-Confix",            0,	ColumnMajor,    0,                      $ff, $ff, $ff, _effect_c0, 2, 128, 10 ),
-		DriverTable( Generic_Table,     TABLE_IDS.PARAMETER, 	"CMD-Params",           0,	ColumnMajor,    0,                      $ff, $ff, $ff, _params_c0, 2, 128, 10 )
+		DriverTable( Command_Table,     TABLE_IDS.COMMAND, 	  	"Commands",    			16, RowMajor,       0,						$ff, $ff, $ff, _cmd_id, 2, 128, 8 ),
+		DriverTable( Generic_Table,     TABLE_IDS.SONG,         "Song",                 24, ColumnMajor,    0,                      $ff, $ff, $ff, _init, 4, 8, 8 ),
+		DriverTable( Instrument_Table,  TABLE_IDS.INSTRUMENT,	"Instruments",          47, ColumnMajor,    LayoutAddVertically,    $ff, $ff, $ff, _ins_flags, 6, 64, 8 ),
+		DriverTable( Generic_Table,     TABLE_IDS.CONTROL,      "ControlTable",         0,  ColumnMajor,    0,    					$ff, $ff, $ff, _control_c0, 3, 256, 16 ),
+		DriverTable( Generic_Table,     TABLE_IDS.ARP,      	"Arpeggios",            0,  ColumnMajor,    0,                      $ff, $ff, $ff, _arp_c0, 	2, 256, 16 ),
+		DriverTable( Generic_Table,     TABLE_IDS.SWEEP,     	"SweepTable",           0,  ColumnMajor,    0,                      $ff, $ff, $ff, _sweep_c0, 	3, 256, 16 ),
+		DriverTable( Generic_Table,     TABLE_IDS.PARAMETER, 	"CMD-Params",           0,	ColumnMajor,    0,                      $ff, $ff, $ff, _params_c0, 	2, 128, 16 ),
+		DriverTable( Generic_Table,     TABLE_IDS.EFFECT,  	  	"FX-Confix",            0,	ColumnMajor,    0,                      $ff, $ff, $ff, _effect_c0, 	2, 128, 16 ),
+		DriverTable( Generic_Table,     TABLE_IDS.GROOVE,       "Tempo/Groove",         0,  RowMajor,    	0,                      $ff, $ff, $ff, _groove, 	1, 160, 16 )
 	)
 	.const InstrumentInfos = List().add( "FLG", "TI", "FX", "XI", "P0", "P1" )
 	.const MusicData = MusicData( 4, _ord_lo, _ord_hi, 128, _seq_lo, _seq_hi, 256, _order0, 256, _seq0	)

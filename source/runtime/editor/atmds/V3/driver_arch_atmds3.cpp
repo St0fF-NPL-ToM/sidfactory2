@@ -482,7 +482,7 @@ namespace Editor
 	bool DriverArchitectureATMDS3::Supports( AdditionalFeatures feat ) const noexcept
 	{ return ( feat == AdditionalFeatures::VirtualDataTables ); };
 
-	void DriverArchitectureATMDS3::UpdateVirtualTableMemory( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
+	void DriverArchitectureATMDS3::ReadVirtualTablesFromMem( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
 	{
 		auto			it		  = std::find_if( di.GetTableDefinitions().begin(), di.GetTableDefinitions().end(),
 												  [ & ]( const DriverInfo::TableDefinition& td )

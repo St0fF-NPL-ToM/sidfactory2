@@ -101,6 +101,15 @@ elseif ( INPUT AND OUTPUT )
         return( PROPAGATE ${RES} _ENUMS )
     endfunction()
 
+    function( sort_labels L )
+        string( REPLACE "\n" ";" _t "${${L}}" )
+        # CMake can sort alphabetically on one hand, but numerically would be better!
+        # but all tries will involve double-dereferencing the whole crap, so POSTPONED!
+        list( SORT _t )
+        list( JOIN _t "\n" ${L} )
+        return( PROPAGATE ${L} )
+    endfunction()
+
     # First step: split up input into the 3 classes of lines / multilines
     # → REGEX_MATCHALL provides for arrays of matched REs
     string( REGEX MATCHALL ${RE_multi} _m "${_d}" )
@@ -109,14 +118,16 @@ elseif ( INPUT AND OUTPUT )
     string( REGEX REPLACE ${RE_multi} "" _s "${_d}" )
     string( REGEX REPLACE ${RE_nazi} "" _s "${_s}" )
 
-    # simple lines: replace the ".label" as well as the dollar sign
+    # simple lines: replace the ".label" as well as the dollar sign (and make a list from it)
     string( REGEX REPLACE ${RE_simple} "\t\\1 = 0x\\2\n" _d "${_s}" )
+    sort_labels( _d )
 
     # complex lines: ignore complexity, make'em simple. Complex labels are not needed!
     foreach( _cl IN LISTS _m )
         unset( _clr )
         get_complex_list( _cl RE_multi _clr )
         if ( _clr )
+            sort_labels( _clr )
             string( JOIN "\n" _d "${_d}" "${_clr}" )
         endif()
     endforeach()
@@ -126,6 +137,7 @@ elseif ( INPUT AND OUTPUT )
         unset( _clr )
         get_complex_list( _nl RE_nazi _clr )
         if ( _clr )
+            sort_labels( _clr )
             string( JOIN "\n" _d "${_d}" "${_clr}" )
         endif()
     endforeach()

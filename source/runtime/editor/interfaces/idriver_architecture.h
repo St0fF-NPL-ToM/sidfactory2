@@ -91,8 +91,10 @@ namespace Editor
 		// enhancement to the original interface
 		virtual bool			   Supports( AdditionalFeatures feat ) const noexcept { return false; }
 
-		// this function is for drivers needing virtual tables in editor space to be SF2-compliant
-		virtual void			   UpdateVirtualTableMemory( DriverInfo&, Emulation::CPUMemory& ) noexcept {}
+		// Drivers using tables that should be managed by the Editor (e.g. their Architecture) - use virtual
+		// tables. This functionality is for "keeping up" in both directions.
+		virtual void			   ReadVirtualTablesFromMem( DriverInfo&, Emulation::CPUMemory& ) noexcept {}
+		virtual bool WriteVirtualTablesToMem( DriverInfo&, Emulation::CPUMemory& ) noexcept { return true; }
 
 		// Driver Utility architectural functionality:
 		// → all these functions operate on driver byte data, so they are certainly driver_arch_dependent …
@@ -115,3 +117,25 @@ namespace Editor
 		const EventDefinition m_SequenceEvents;
 	};
 } // namespace Editor
+
+/* Above is still incomplete abstraction levels!
+
+	- screen_edit_utils: still contains architecture dependent code!
+		void PrepareSequenceData( Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory )
+		→ goal: make sure all sequences contain displayable data
+			- e.g.: initialize non-existing sequences
+		void PrepareSequencePointers( const Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory )
+		→ fill up the editor-layout sequence pointers lists.
+	→ These functions are included to reduce save data upon work in progress, and restore the saved space after-
+	  reloading. They can be "abused" by an empty driver for data table generation.
+
+	So, formulating a fitting architectural function:
+
+		bool PrepareMusicDataForEdit( const Editor::DriverInfo& inDriverInfo, Emulation::CPUMemory& inCPUMemory );
+
+		Goals:
+		- check CPUmemory data content for consistency
+		- make sure all generated helper tables are created in CPUmem
+		- chance to keep virtual tables up-to-date inside the architecture
+		- returns true on consistency and editability established (e.g. ALL Sequences exist)
+*/
