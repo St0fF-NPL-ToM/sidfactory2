@@ -184,6 +184,7 @@ namespace Emulation
 		static bool INX(State& ioState, const void* inAddress);
 		static bool INY(State& ioState, const void* inAddress);
 		static bool ASL(State& ioState, const void* inAddress);
+		static bool ASR(State& ioState, const void* inAddress);
 		static bool ROL(State& ioState, const void* inAddress);
 		static bool LSR(State& ioState, const void* inAddress);
 		static bool ROR(State& ioState, const void* inAddress);

@@ -87,7 +87,7 @@ namespace Emulation
 		{ PHA, imp, 1, 3, "PHA", am_IMP }, // 0x48
 		{ EOR, imm, 2, 2, "EOR", am_IMM }, // 0x49
 		{ LSR, imp, 1, 2, "LSR", am_IMP }, // 0x4a
-		{ BRK, imp, 1, 2, "BRK", am_IMP }, // 0x4b ALR imm, 2
+		{ ASR, imm, 2, 2, "ASR", am_IMM }, // 0x4b ASR imm, 2
 		{ JMP, abs, 3, 3, "JMP", am_ABS }, // 0x4c
 		{ EOR, abs, 3, 4, "EOR", am_ABS }, // 0x4d
 		{ LSR, abs, 3, 6, "LSR", am_ABS }, // 0x4e
@@ -223,7 +223,7 @@ namespace Emulation
 		{ INY, imp, 1, 2, "INY", am_IMP }, // 0xc8
 		{ CMP, imm, 2, 2, "CMP", am_IMM }, // 0xc9
 		{ DEX, imp, 1, 2, "DEX", am_IMP }, // 0xca
-		{ SBX, imm, 2, 2, "SBX", am_IMM }, // 0xcb AXS imm, 2
+		{ SBX, imm, 2, 2, "SBX", am_IMM }, // 0xcb SBX imm, 2
 		{ CPY, abs, 3, 4, "CPY", am_ABS }, // 0xcc
 		{ CMP, abs, 3, 4, "CMP", am_ABS }, // 0xcd
 		{ DEC, abs, 3, 6, "DEC", am_ABS }, // 0xce
@@ -785,6 +785,32 @@ namespace Emulation
 		else ioState.ClearStatusFlag( SF_N );
 
 		ioState.m_RegX = ( unsigned char ) x;
+		return false;
+	}
+	bool CPUmos6510::ASR( CPUmos6510::State& ioState, const void* inAddress )
+	{
+		/**	ASR also is one of the stable codes saving cycles on spikes
+		 *
+		 *	ASR:	- performs AND #imm ; LSR
+		 *			- X, Y, V: unaffected
+		 *			- N, Z, C: according to state after LSR
+		 */
+		unsigned char val = ioState.m_RegA & *( ( unsigned char* ) inAddress );
+
+		if ( ( val & 0x01 ) != 0 ) ioState.SetStatusFlag( SF_C );
+		else ioState.ClearStatusFlag( SF_C );
+
+		val >>= 1;
+
+		if ( val == 0 ) ioState.SetStatusFlag( SF_Z );
+		else ioState.ClearStatusFlag( SF_Z );
+
+		// This should actually always be false.. but let's do the check in any case!
+		if ( ( val & 0x80 ) != 0 ) ioState.SetStatusFlag( SF_N );
+		else ioState.ClearStatusFlag( SF_N );
+
+		ioState.m_RegA = val;
+
 		return false;
 	}
 
