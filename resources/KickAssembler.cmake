@@ -35,8 +35,8 @@ if ( NOT CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE )
                     set( _SYMBOLS 1 )
                 endif()
                 if ( _SYMBOLS )
+                cmake_path( REPLACE_EXTENSION _MAIN_SOURCE LAST_ONLY "sym" OUTPUT_VARIABLE _SYM )
                     set( _SYMBOLS -symbolfile )
-                    cmake_path( REPLACE_EXTENSION _OUTPUT_NAME LAST_ONLY "sym" OUTPUT_VARIABLE _SYM )
                     list( APPEND _BYPROD ${_SYM} )
                 else()
                     unset( _SYMBOLS )
@@ -49,7 +49,7 @@ if ( NOT CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE )
                     )
                 if ( _CPP_INCL )
                     add_custom_target( ${TGT_NAME} ALL DEPENDS ${_OUTPUT_NAME} SOURCES ${_SYM}
-                        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/${_OUTPUT_NAME}" "${_DEST_DIR}"
+                        COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_BINARY_DIR}/${_OUTPUT_NAME}" "${_DEST_DIR}/${_OUTPUT_NAME}"
                         COMMAND ${CMAKE_COMMAND} -D "INPUT=${_SYM}" -D "OUTPUT=${CMAKE_CURRENT_SOURCE_DIR}/${_CPP_INCL}" -D "NS=${_CPP_NS}" -P ${CMAKE_CURRENT_FUNCTION_LIST_FILE}
                         USES_TERMINAL COMMENT "Produce constants from assembly output and move driver to resources folder …"
                     )

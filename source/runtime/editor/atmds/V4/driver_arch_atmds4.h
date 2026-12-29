@@ -101,6 +101,5 @@ namespace Editor
 		std::vector< int > CreateSequenceUsageCount( const CPU* ) const noexcept;
 
 		std::vector< SI >  m_SequenceInfo{ MAX_SEQUENCE_COUNT };
-		std::vector< int > m_SequenceUsage{ MAX_SEQUENCE_COUNT, 0 };
 	};
 } // namespace Editor

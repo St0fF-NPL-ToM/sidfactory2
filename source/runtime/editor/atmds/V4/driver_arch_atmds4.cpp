@@ -14,7 +14,7 @@
 
 namespace Editor
 {
-#define SN SentinelType::NoSentinel
+#define SN		   SentinelType::NoSentinel
 #define log( ... ) Utility::Logging::instance().Info( __VA_ARGS__ )
 
 	template < int bits >
@@ -212,8 +212,7 @@ namespace Editor
 
 	EventsUnpackResult DriverArchitectureATMDS4::UnpackEvents( IDataSourceEvents& o, uint8_t* inTernalBuffer )
 	{
-		if ( &o.m_EventDef == &m_OrderEvents )
-		{
+		if ( &o.m_EventDef == &m_OrderEvents ) {
 			log( "unpack order #%x", o.GetSourceAddress() );
 			// Lies den Eingabestrom eines Tracks … ACHTUNG: Repeat nicht vergessen!
 			unsigned			 index{}, pos{};
@@ -250,9 +249,7 @@ namespace Editor
 			r.m_Length			  = index + 1;
 			r.m_PackingErrorState = ( pos >= MAX_ORDER_PACKED_SIZE );
 			return r;
-		}
-		else
-		{
+		} else {
 			uint8_t *	  src{ inTernalBuffer }, D{}, lcs{ 0xff }, lis{ 0xff }, nb, cb;
 			int			  row{ -1 };
 			const auto	  SeqID = o.GetId();
@@ -533,7 +530,8 @@ namespace Editor
 		// What exactly does "empty" mean?  "Prepare an initial memory configuration", I'd say …
 		// -> completely empty sequences: length == 0 - actually, we can zero all memory, first
 		inCPUMemory->Set( 0x0, ATMDS_4::_seq_size, ATMDS_4::_seq0 + 128 * 256 - ATMDS_4::_seq_size );
-		return InitializeSong( inCPUMemory ) == 0; // but I guess one song should be initialized
+		inCPUMemory->Set( 0x84, ATMDS_4::_groove, 1 ); // most likely maximum speed at pos #0
+		return InitializeSong( inCPUMemory ) == 0;	   // but I guess one song should be initialized
 	}
 
 	uint8_t DriverArchitectureATMDS4::InitializeSong( CPU* inCPUMemory )
@@ -542,12 +540,12 @@ namespace Editor
 		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
 		// Initialize the next song: as the initial memory setup is "all zeroed", we only need to
 		//	check the _init list and _ord_lo/_ord_hi for existing songs.
-		//	_init: first byte should never be < 3 - so this is indeed a "song in use - indicator"
+		//	_init: third byte should never be < 4 - so this is indeed a "song in use - indicator"
 		int song{};
-		while ( song < 8 && inCPUMemory->GetByte( ATMDS_4::_init + 4 * song ) ) ++song;
+		while ( song < 8 && inCPUMemory->GetByte( ATMDS_4::_init + 4 * song + 2 ) ) ++song;
 		if ( song < 8 ) { // let's set up a new song with a decent speed.  This currently is a
 						  // single-speed driver, so multispeed stays disabled.
-			static const uint8_t init_init[] = { 5, 15, 11, 0 };
+			static const uint8_t init_init[]	 = { 0, 15, 8, 0 };
 			// We cannot use SF2's variant, which simply sets sequence #0 on all tracks, initially.
 			// As the filter track may not play well with sequences not meant for it (it does with
 			// empty ones, though).
@@ -555,9 +553,9 @@ namespace Editor
 			// 	- there is no "empty sequence for everywhere"
 			//	- init the tracks with the first unused sequences "made empty."
 			//	- let the musician take his choices, but initially work on 4 fresh tracks.
-			m_SequenceUsage					 = CreateSequenceUsageCount( inCPUMemory );
-			int	 o1{ 0 };
-			auto it = m_SequenceUsage.begin();
+			auto				 m_SequenceUsage = CreateSequenceUsageCount( inCPUMemory );
+			int					 o1{ 0 };
+			auto				 it = m_SequenceUsage.begin();
 			while ( it != m_SequenceUsage.end() && *it > 0 ) ++it, ++o1;
 			if ( o1 + 3 < 128 ) { // cannot create an empty song without enough sequences left.
 				// First: prepare init data (the same for all songs, adjustable in the editor.)
@@ -569,8 +567,9 @@ namespace Editor
 					inCPUMemory->SetByte( ATMDS_4::_ord_hi + song * 4 + track, ( oadr >> 8 ) & 0xff );
 					SetEmptySequence( inCPUMemory, ATMDS_4::_seq0 + 256 * o1 );
 					inCPUMemory->SetByte( oadr, o1++ );
-					inCPUMemory->SetByte( oadr, m_OrderEvents.GetSentinel( SentinelType::Loop, Semantic::Parameter ) );
-					inCPUMemory->SetByte( oadr, 0 );
+					inCPUMemory->SetByte( oadr + 1,
+										  m_OrderEvents.GetSentinel( SentinelType::Loop, Semantic::Parameter ) );
+					inCPUMemory->SetByte( oadr + 2, 0 );
 				}
 			} else return 0xff;
 			return song;
@@ -699,20 +698,23 @@ namespace Editor
 		std::vector< int > res( 128, 0 );
 		uint8_t			   tmp[ 256 ];
 		for ( int song = 0; song < 8; song++ ) {
-			for ( int track = 0; track < 4; track++ ) {
-				auto addr = mem->GetByte( ATMDS_4::_ord_lo + track + 4 * song )
-							| ( mem->GetByte( ATMDS_4::_ord_hi + track + 4 * song ) << 8 );
-				// use the song track data pointer to retrieve the track address
-				if ( addr ) { // is an order not "memorized, it does not yet exist."
-					mem->GetData( addr, tmp, 256 );
-					for ( int pos = 0; pos < 256; pos++ ) {
-						// Sector → reset row command
-						if ( tmp[ pos ] <= m_OrderEvents.m_Payload.m_Value.m_Maximum ) res[ tmp[ pos ] ]++;
-						else if ( tmp[ pos ] >= m_OrderEvents.GetSentinel( SentinelType::Stop, Semantic::Parameter ) )
-							pos = 255;
+			if ( mem->GetByte( ATMDS_4::_init + 4 * song + 2 ) ) // song without upticks is undefined!
+				for ( int track = 0; track < 4; track++ ) {
+					auto addr = mem->GetByte( ATMDS_4::_ord_lo + track + 4 * song )
+								| ( mem->GetByte( ATMDS_4::_ord_hi + track + 4 * song ) << 8 );
+					// use the song track data pointer to retrieve the track address
+					if ( addr ) { // is an order not "memorized, it does not yet exist."
+						mem->GetData( addr, tmp, 256 );
+						int endp{ 255 };
+						while ( endp // if an order does not contain an end sentinel, it is undefined!
+								&& tmp[ endp ] < m_OrderEvents.GetSentinel( SentinelType::Stop, Semantic::Parameter ) )
+							endp--;
+						for ( int pos = 0; pos < endp; pos++ ) {
+							// Sector → reset row command
+							if ( tmp[ pos ] <= m_OrderEvents.m_Payload.m_Value.m_Maximum ) res[ tmp[ pos ] ]++;
+						}
 					}
 				}
-			}
 		}
 		return res;
 	}
@@ -720,11 +722,7 @@ namespace Editor
 	std::vector< int >
 	DriverArchitectureATMDS4::GetSequenceUsageCount( const DriverInfo&						   di,
 													 const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
-	{
-		if ( m_SequenceUsage.empty() ) {
-			return CreateSequenceUsageCount( static_cast< const CPU* >( &mem ) );
-		} else return m_SequenceUsage;
-	}
+	{ return CreateSequenceUsageCount( static_cast< const CPU* >( &mem ) ); }
 
 	uint16_t
 	DriverArchitectureATMDS4::GetEndOfMusicDataAddress( const DriverInfo&						  di,
