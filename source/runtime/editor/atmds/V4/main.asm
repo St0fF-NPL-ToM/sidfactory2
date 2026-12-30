@@ -5,6 +5,7 @@
 
 #import "iteration/Version.asm"
 .const main_stem = "ATMDS-4-" + main_verstr
+.label driver_descriptor = $ad
 
 #import "iteration/Main.asm"
 
@@ -64,7 +65,7 @@
 		InstrumentData( EFFECT, 3, $7f, 0, $10, $10, 0, 0, 0, 0 )
 	)
 
-	SF2_driver( main_stem, $ad, main_verstr, DB, Tables, InstrumentInfos, MusicData, ColorRules, InsDelRules, ActionRules, DriverInstrumentDataDescriptor )
+	SF2_driver( main_stem, driver_descriptor, main_verstr, DB, Tables, InstrumentInfos, MusicData, ColorRules, InsDelRules, ActionRules, DriverInstrumentDataDescriptor )
 
 #elif ASSEMBLE_RUNNABLE
 

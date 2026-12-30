@@ -1,53 +1,52 @@
 #pragma once
-/**
- *  SF2 - Driver Architecture for ATMDS 4
- *  =====================================
- *  ATMDS 4 uses a new music transport definition compared to ATMDS 3.
- *  As well as a completely different basic idea of how the SID and
- *  instruments are interpreted.
- *
- *  The SID consist of 4 basic building blocks, each of which has:
- *      - a frequency register
- *      - a control register
- *      - a sound modification register
- *      - additional domain specific parameters
- *
- *  Thus ATMDS 4 uses 4 Tracks per SID - 3 Voices and 1 Filter track.
- *
- *  Also, most functionality other trackers pack into instrument des-
- *  criptions, like a vibrato, is not to be found there, anymore.
- *
- *  Any modulations not part of the basic instrument are regarded as
- *  what they are - modulations: optional things to be done to update
- *  the sound of the currently used instrument.
- *  To be initialized using a sequence command.
- */
-#include "ATMDS_4-const.h"
-#include "runtime/editor/global_constants.h"
+/**********************************************************************************************************************
+ *  SF2 - Driver Architecture for ATMDS 4																			  *
+ *  =====================================																			  *
+ *  ATMDS 4 uses a new music transport definition compared to ATMDS 3.												  *
+ *  As well as a completely different basic idea of how the SID and													  *
+ *  instruments are interpreted.																					  *
+ *																													  *
+ *  The SID consist of 4 basic building blocks, each of which has:													  *
+ *      - a frequency register																						  *
+ *      - a control register																						  *
+ *      - a sound modification register																				  *
+ *      - additional domain specific parameters																		  *
+ *																													  *
+ *  Thus ATMDS 4 uses 4 Tracks per SID - 3 Voices and 1 Filter track.												  *
+ *																													  *
+ *  Also, most functionality other trackers pack into instrument des-												  *
+ *  criptions, like a vibrato, is not to be found there, anymore.													  *
+ *																													  *
+ *  Any modulations not part of the basic instrument are regarded as												  *
+ *  what they are - modulations: optional things to be done to update												  *
+ *  the sound of the currently used instrument.																		  *
+ *  To be initialized using a sequence command.																		  *
+ **********************************************************************************************************************
+ *	Current state: iteration 0.4																					  *
+ *	- single order list approach:																					  *
+ *		One order list acts as a "byte dispatcher": if it is called, it dumps										  *
+ *		the next element - to whichever track just requested this element.											  *
+ *																													  *
+ *	As this is not to be made "pratically useable" with SF2, the driver architecture needs some enhancements! MASSIVE *
+ *	-	SF2's data_sources receive a temporary representation														  *
+ *	-	from this temporary representation it would even be possible to "compile" the whole driver into packed state …*
+ *	→ first implementation goals:																					  *
+ *		- "design" temporary representation																			  *
+ *		- attach existing code paths to use it																		  *
+ *		- make SF2 run ATMDS-4-1.0.4 and display the empty song.													  *
+ *********************************************************************************************************************/
+#include "ATMDS_4-DataDesign.h"
 #include "runtime/editor/interfaces/idriver_architecture.h"
-#include "runtime/editor/interfaces/ievent_definition.h"
 #include "runtime/editor/components/component_track.h"
 
 #include <format>
 
 namespace Editor
 {
-	struct atmds4song
-	{
-		uint8_t	 tempo_index, initial_volume, start_delay_ticks, frame_rate_id;
-		uint16_t trkAddrs[ 4 ];
-		atmds4song( int N, const Emulation::IMemoryRandomReadAccess& mem )
-		{
-			uint8_t tl[ 4 ], th[ 4 ];
-			mem.GetData( ATMDS_4::_init + 4 * ( N &= 7 ), &tempo_index, 4 );
-			mem.GetData( ATMDS_4::_ord_lo + 4 * N, tl, 4 );
-			mem.GetData( ATMDS_4::_ord_hi + 4 * N, th, 4 );
-			for ( int i = 0; i < 4; ++i ) trkAddrs[ i ] = tl[ i ] | ( th[ i ] << 8 );
-		}
-	};
-
 	class DriverArchitectureATMDS4 final : public IDriverArchitecture
 	{
+		using SI = ATMDS_4::PackedSequenceInformation;
+
 	  public:
 		// Static constants cannot be made inherited. So we give it another virtual …
 		DriverArchitectureATMDS4();
@@ -87,19 +86,11 @@ namespace Editor
 		bool GetOptimizer( DriverInfo&, std::unique_ptr< IOptimizer >& tgt ) const noexcept override { return false; }
 
 	  private:
-		struct SI
-		{ // Sequence Information structure
-			struct SEV : public Event
-			{ bool one_byte{ true }, frq5{ false }, cmd3{ false }, set_base{ false }; };
+		SI					 PPSequence( const IDataSourceEvents& inData ) const noexcept;
+		void				 InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) noexcept;
+		std::vector< int >	 CreateSequenceUsageCount( const CPU* ) const noexcept;
 
-			uint8_t size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
-			enum SPE : uint8_t { Packable, InstrumentBank, CommandRange, NoteRange, Packed } packable{};
-			std::vector< SEV > ir;
-		};
-		SI				   PPSequence( const IDataSourceEvents& inData ) const noexcept;
-		void			   InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) noexcept;
-		std::vector< int > CreateSequenceUsageCount( const CPU* ) const noexcept;
-
-		std::vector< SI >  m_SequenceInfo{ MAX_SEQUENCE_COUNT };
+		uint8_t				 m_LastSequenceChangePosition;
+		ATMDS_4::MusicPacket m_Data;
 	};
 } // namespace Editor

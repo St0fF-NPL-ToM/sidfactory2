@@ -256,19 +256,35 @@
 							lda _cmd_param,y
 							clv
 							bvc cmdjmp: pc_none
-			pc_jmptb:		jmp exec_AD			; .label cmd_AD = nxtCmd( cmd )
-							jmp exec_SR			; .label cmd_SR = nxtCmd( cmd )
-							jmp exec_ADSR		; .label cmd_ADSR = nxtCmd( cmd )
-							jmp exec_ARP		; .label cmd_ARP = nxtCmd( cmd )
-							jmp exec_FFX		; .label cmd_FFX = nxtCmd( cmd )
-							jmp exec_NFX		; .label cmd_NFX = nxtCmd( cmd )
-							jmp exec_OCI		; .label cmd_OCI = nxtCmd( cmd )
-							jmp exec_MFX		; .label cmd_MFX = nxtCmd( cmd )
-							jmp exec_OXI		; .label cmd_OXI = nxtCmd( cmd )
-							jmp exec_MSC		; .label cmd_MSC = nxtCmd( cmd )
-							jmp exec_KMR		; .label cmd_KMR = nxtCmd( cmd )
-							jmp exec_VOL		; .label cmd_VOL = nxtCmd( cmd )
-							jmp exec_SPD		; .label cmd_SPD = nxtCmd( cmd )
+			pc_jmptb:		jmp exec_AD
+							jmp exec_SR
+							jmp exec_ADSR
+							jmp exec_ARP
+							jmp exec_FFX
+							jmp exec_NFX
+							jmp exec_OCI
+							jmp exec_MFX
+							jmp exec_OXI
+							jmp exec_MSC
+							jmp exec_KMR
+							jmp exec_VOL
+							jmp exec_SPD
+			cmd:{
+				.var __cmd = 0
+				.label AD	= __cmd; .eval __cmd += 3
+				.label SR	= __cmd; .eval __cmd += 3
+				.label ADSR	= __cmd; .eval __cmd += 3
+				.label ARP	= __cmd; .eval __cmd += 3
+				.label FFX	= __cmd; .eval __cmd += 3
+				.label NFX 	= __cmd; .eval __cmd += 3
+				.label OCI 	= __cmd; .eval __cmd += 3
+				.label MFX 	= __cmd; .eval __cmd += 3
+				.label OXI 	= __cmd; .eval __cmd += 3
+				.label MSC 	= __cmd; .eval __cmd += 3
+				.label KMR 	= __cmd; .eval __cmd += 3
+				.label VOL 	= __cmd; .eval __cmd += 3
+				.label SPD 	= __cmd; .eval __cmd += 3
+			}
 			pc_none:		jmp play_engines
 
 	.memblock "Ticking Engine - Tock: note/pause start tick"

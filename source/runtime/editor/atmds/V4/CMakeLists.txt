@@ -18,6 +18,7 @@ set( CONST
     ATMDS_4-const.h
 )
 set( HEADERS ${CONST}
+    ATMDS_4-DataDesign.h
     driver_arch_atmds4.h
 )
 set( SOURCES

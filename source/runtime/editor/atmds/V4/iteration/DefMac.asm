@@ -28,7 +28,6 @@
 		.eval ref = ref + 3
 		.return lst
 	}
-		.var cmd = 0
 	//	->	Kommandofestlegungen: diese Kommandos stehen bisher fest, die IDs können noch wechseln.
 	// !NEIN! … die Deklarationen stehen direkt neben ihren Aufrufen, sodass keine "vergessen" werden können.
 

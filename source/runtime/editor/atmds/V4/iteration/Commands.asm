@@ -4,17 +4,24 @@
  *	Those commands are executed by the ticking engine as a last step, thus their overall
  *	final jump goes to 'play_engines'.
  */
+.memblock "Command: ADSR"
+exec_ADSR:					tay					// I do not believe ADSR make sense on the Filter,
+							lda _params_c0,y	// although for creating some interesting override-
+							sta ins_p0,x		// spike it would indeed make sense.
+							lda _params_c1,y	// ALSO: ADSR only makes sense when attacking a note
+							sta ins_p1,x		// to completely override the setting e.g. for Accents
+							jmp cmd_done		// so neither direct apply, nor tick-checking!
 .memblock "Command: AD|RES"
 exec_AD:					cpx #21
 							bcs ADfltRES
 							ldy tick
 							beq ADdirect
 							sta ins_p0,x
-							bcc CCcmd_done
-				ADdirect:	sta SID_ad,x
-							bcc CCcmd_done
+							bcc cmd_done
 				ADfltRES:	sta flt_reso				// may also be some 4:4 value
-							bcs CCcmd_done
+							bcs cmd_done
+				ADdirect:	sta SID_ad,x
+				GOcmd_done:	bcc cmd_done
 .memblock "Command: SR|ROU"
 exec_SR:					cpx #21
 							bcs SRfltRO					// this would be a route override on the filter
@@ -23,17 +30,10 @@ exec_SR:					cpx #21
 							sta ins_p1,x
 							bcc cmd_done
 				SRdirect:	sta SID_sr,x
-				CCcmd_done:	bcc cmd_done
+							bcc cmd_done
 				SRfltRO:	and #$7
 							sta flt_route
 							bcs cmd_done
-.memblock "Command: ADSR"
-exec_ADSR:					tay					// I do not believe ADSR make sense on the Filter,
-							lda _params_c0,y	// although for creating some interesting override-
-							sta ins_p0,x		// spike it would indeed make sense.
-							lda _params_c1,y	// ALSO: ADSR only makes sense when attacking a note
-							sta ins_p1,x		// to completely override the setting e.g. for Accents
-							bvc cmd_done		// so neither direct apply, nor tick-checking!
 .memblock "Command: ARP"
 exec_ARP:					sta at_pos,x		// initiate ARP table
 							lda #0				// make it read the line next tick
@@ -59,6 +59,7 @@ exec_MFX:					sta ins_fx,x
 .memblock "Command: OXI"
 exec_OXI:					sta ins_xi,x
 							bvc cmd_done
+
 .memblock "Command: MSC"
 exec_MSC:					tay								// save constant parameter index
 							txa								// build the modificator route
@@ -79,6 +80,7 @@ exec_VOL:					sta driver_vars1-1
 							and #$0f
 							sta gain
 							bpl cmd_done
+
 .memblock "Command: SPD"
 exec_SPD:					tay
 							sty spd_tbl_index

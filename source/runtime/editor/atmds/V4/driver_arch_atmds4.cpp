@@ -17,28 +17,12 @@ namespace Editor
 #define SN		   SentinelType::NoSentinel
 #define log( ... ) Utility::Logging::instance().Info( __VA_ARGS__ )
 
-	template < int bits >
-	struct rng
-	{
-		uint8_t i{ 0xff }, a{ 0xff };
-		bool	init( uint8_t v ) { return ( i = a = v ), true; }
-		bool	add( uint8_t v )
-		{
-			if ( i == 0xff ) return init( v );
-			const int ni = std::min( i, v );
-			const int na = std::max( a, v );
-			if ( ( na - ni ) < ( 1 << bits ) ) return i = ni, a = na, true;
-			return false;
-		}
-	};
-
 	void DriverArchitectureATMDS4::InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) noexcept
 	{
 		// this call should collect the whole "internal" sequence_info table
 		const auto sz = inData.m_DriverInfo.GetMusicData().m_SequenceCount;
-		m_SequenceInfo.resize( ( size_t ) sz );
 		for ( int i = 0; i < sz; ++i ) {
-			auto& s		 = m_SequenceInfo[ i ];
+			auto& s		 = m_Data.m_sequences[ i ].;
 			s.size		 = inData.Peek( ATMDS_4::_seq_size + i );
 			const auto c = inData.Peek( ATMDS_4::_seq_insdur + i );
 			s.minDur	 = c & 0x1f;
@@ -69,28 +53,54 @@ namespace Editor
 
 	bool DriverArchitectureATMDS4::MayPushData( IDataSourceEvents& s, const DriverInfo& di, const DriverState& ds )
 	{
-		if ( typeid( s ) == typeid( DataSourceOrderList ) ) {
-			return true;
-		} else {
-			// Test driver for current playback position. Sequence interpretation will fail if changes are applied while
-			// reading behind the point of insertion. Orders may jump, but normally, if inserting orders, playback is
-			// disabled.
-			if ( ds.GetPlayState() == DriverState::PlayState::Playing ) {
-				const auto& dc = di.GetDriverCommon();
-				const auto	id = s.GetId();
-				const auto	sc = di.GetMusicData().m_SequenceCount;
-				// check all tracks, if they're currently processing this sequence
-				for ( int i = 0; i < 4; ++i )
-					if ( s.Peek( dc.m_CurrentSequenceAddress + 7 * i ) == id ) return false;
-				// The sequence is not currently processed - we can update sequence data as well as sequence info data.
-				s.Poke( ATMDS_4::_seq_size + id, m_SequenceInfo[ id ].size );
-				s.Poke( ATMDS_4::_seq_insdur + id,
-						( m_SequenceInfo[ id ].minDur & 0x1f ) | ( m_SequenceInfo[ id ].insBank & 0x20 ) );
-				s.Poke( ATMDS_4::_seq_frqbase + id, m_SequenceInfo[ id ].baseFrq );
-				s.Poke( ATMDS_4::_seq_cmdbase + id, m_SequenceInfo[ id ].baseCmd );
+		if ( ds.GetPlayState() != DriverState::PlayState::Stopped ) {
+			//
+			// Free interpretation of "triggerSyncAddress" and "noteEventTriggerSyncValue":
+			// → the internal cache is done reading music transport until the next event happens. In case sequences
+			//	 were changed, chances are high a direct replacement, maybe with a little ++/-- of seq_pos,x in the
+			//	 driver works well. Anyhow, due to the nature of the packing algorithm really "safe" are only changes
+			//	 happening in front of the current reading position. Other changes may work, or may not be possible to
+			//	 get back into sync.
+			//
+			// Pushing fresh data is only possible, if all dispatches are "ready".
+			// ˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜˜
+			for ( int i{}; i < 4; ++i )
+				if ( s.Peek( di.GetDriverCommon().m_TriggerSyncAddress + 7 * i )
+					 != di.GetDriverCommon().m_NoteEventTriggerSyncValue )
+					return false;
+			// In case orders were manipulated, this should work during play, as the packing-internal reordering took
+			// care of it all.
+			if ( typeid( s ) == typeid( DataSourceOrderList ) ) return true;
+			else
+			// Regarding sequences: in case the changed sequence is currently being played back, it would be risky
+			// in case the change was in front of the current sequence pointer - as that may put it off.  So, in
+			// case sync is reached, sequences check internal position vs. changed from-position.  If internal is
+			// less - MAYPUSHDATA! Test driver for current playback position. Sequence interpretation will fail if
+			// changes are applied while reading behind the point of insertion. Orders may jump, but normally, if
+			// inserting orders, playback is disabled.
+			{
+				if ( ds.GetPlayState() == DriverState::PlayState::Playing ) {
+					const auto& dc = di.GetDriverCommon();
+					const auto	id = s.GetId();
+					const auto	sc = di.GetMusicData().m_SequenceCount;
+					// check all tracks, if they're currently processing this sequence, and if so, check index
+					for ( int i = 0; i < 4; ++i )
+						if ( s.Peek( dc.m_CurrentSequenceAddress + 7 * i ) == id
+							 && s.Peek( dc.m_SequenceIndexAddress + 7 * i ) >= m_LastSequenceChangePosition )
+							return false;
+					// The sequence is not currently processed, or processing has not yet reached the changes
+					// → we can update sequence data as well as sequence info data.
+					s.Poke( ATMDS_4::_seq_size + id, m_SequenceInfo[ id ].size );
+					s.Poke( ATMDS_4::_seq_insdur + id,
+							( m_SequenceInfo[ id ].minDur & 0x1f ) | ( m_SequenceInfo[ id ].insBank & 0x20 ) );
+					s.Poke( ATMDS_4::_seq_frqbase + id, m_SequenceInfo[ id ].baseFrq );
+					s.Poke( ATMDS_4::_seq_cmdbase + id, m_SequenceInfo[ id ].baseCmd );
+				}
+				return true;
 			}
-			return true;
-		}
+			return false; // if not already returned, pushing is not possible.
+		} // in stopped stated there's everything ok.
+		return true;
 	}
 
 	EventsPackResult DriverArchitectureATMDS4::PackEvents( const IDataSourceEvents& inData, uint8_t* od )
@@ -539,41 +549,47 @@ namespace Editor
 		FOUNDATION_ASSERT( inCPUMemory != nullptr );
 		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
 		// Initialize the next song: as the initial memory setup is "all zeroed", we only need to
-		//	check the _init list and _ord_lo/_ord_hi for existing songs.
-		//	_init: third byte should never be < 4 - so this is indeed a "song in use - indicator"
-		int song{};
-		while ( song < 8 && inCPUMemory->GetByte( ATMDS_4::_init + 4 * song + 2 ) ) ++song;
+		//	check the _song Table for existing songs:
+		//	_song-Table: orderAddr, loopAddr, GrooveId, Upticks, iniVol, MultiSPeed
+		// → so the actual "song in use"-indicator is a set orderAddr.
+		int		 song{};
+		uint16_t lastOA{};
+		while ( song < 8 && ( lastOA = inCPUMemory->GetWord( ATMDS_4::_song + 8 * song ) > 0 ) ) ++song;
 		if ( song < 8 ) { // let's set up a new song with a decent speed.  This currently is a
 						  // single-speed driver, so multispeed stays disabled.
-			static const uint8_t init_init[]	 = { 0, 15, 8, 0 };
-			// We cannot use SF2's variant, which simply sets sequence #0 on all tracks, initially.
-			// As the filter track may not play well with sequences not meant for it (it does with
-			// empty ones, though).
-			// So, the strategy is as follows:
-			// 	- there is no "empty sequence for everywhere"
-			//	- init the tracks with the first unused sequences "made empty."
-			//	- let the musician take his choices, but initially work on 4 fresh tracks.
-			auto				 m_SequenceUsage = CreateSequenceUsageCount( inCPUMemory );
-			int					 o1{ 0 };
-			auto				 it = m_SequenceUsage.begin();
-			while ( it != m_SequenceUsage.end() && *it > 0 ) ++it, ++o1;
-			if ( o1 + 3 < 128 ) { // cannot create an empty song without enough sequences left.
-				// First: prepare init data (the same for all songs, adjustable in the editor.)
-				inCPUMemory->SetData( ATMDS_4::_init + 4 * song, init_init, sizeof( init_init ) );
-				uint16_t oadr = ATMDS_4::_order0 + song * 4 * 256;
-				// Now, prepare the orders and first empty sequences, which are looped.
-				for ( int track{}; track < 4; ++track ) {
-					inCPUMemory->SetByte( ATMDS_4::_ord_lo + song * 4 + track, oadr & 0xff );
-					inCPUMemory->SetByte( ATMDS_4::_ord_hi + song * 4 + track, ( oadr >> 8 ) & 0xff );
-					SetEmptySequence( inCPUMemory, ATMDS_4::_seq0 + 256 * o1 );
-					inCPUMemory->SetByte( oadr, o1++ );
-					inCPUMemory->SetByte( oadr + 1,
-										  m_OrderEvents.GetSentinel( SentinelType::Loop, Semantic::Parameter ) );
-					inCPUMemory->SetByte( oadr + 2, 0 );
-				}
-			} else return 0xff;
-			return song;
-		} else return 0xff;
+			const uint16_t newOA = ( lastOA ? ( lastOA + 256 ) & 0xff00 : ATMDS_4::_order0 );
+			// next order address found: error state in case "out of memory"!
+			if ( newOA < ATMDS_4::_seq0 ) {
+				// So, the strategy is as follows:
+				// 	- there is no "empty sequence for everywhere"
+				//	- init the tracks with the first unused sequences "made empty."
+				//	- let the musician take his choices, but initially work on 4 fresh sequences.
+				auto m_SequenceUsage = CreateSequenceUsageCount( inCPUMemory );
+				int	 o1{ 0 };
+				auto it = m_SequenceUsage.begin();
+				while ( it != m_SequenceUsage.end() && *it > 0 ) ++it, ++o1;
+				// prepare data for a "stopping" song.
+				const uint8_t song_init[] = {
+					uint8_t( newOA & 255 ), uint8_t( ( newOA >> 8 ) & 0xffu ), 0, 0, 0, 4, 15, 0 };
+				const uint8_t sequences = ATMDS_4::SEQ_NoHR | ATMDS_4::SEQ_NoFRQ; // yes, one byte (+4 mgmtData)
+				const uint8_t duration	= 0xf;
+
+				if ( o1 + 3 < 128 ) { // cannot create an empty song without enough sequences left.
+					// First: prepare init data (the same for all songs, adjustable in the editor.)
+					inCPUMemory->SetData( ATMDS_4::_song + 8 * song, song_init, sizeof( song_init ) );
+					// Now, prepare the orders and first empty sequences.
+					for ( int track{ 3 }, i{}; track >= 0; --track, ++i ) {
+						inCPUMemory->SetByte( newOA + i, o1 + track );
+						// call also sets up mgmtData …
+						SetEmptySequence( inCPUMemory, ATMDS_4::_seq0 + 256 * ( o1 + track ) );
+					}
+					inCPUMemory->SetByte( newOA + 4,
+										  m_OrderEvents.GetSentinel( SentinelType::Stop, Semantic::Parameter ) );
+				} else return 0xff;
+				return song;
+			}
+		}
+		return 0xff;
 	}
 
 	void DriverArchitectureATMDS4::SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress )
@@ -582,7 +598,8 @@ namespace Editor
 		FOUNDATION_ASSERT( inCPUMemory->IsLocked() );
 
 		// Empty as in "only has some pause" - but we don't get the "how long is empty"-value ... bad abstraction,
-		// dudes!
+		// dudes! ATMDS-4-Solution: the minimum duration encountered inside a Sequence is kept inside mgmtData.
+		// Thus, those sequences are a one-byte single pause with GAT off.
 		const auto seqId = ( inAddress - ATMDS_4::_seq0 ) >> 8;
 		auto&	   si	 = m_SequenceInfo[ seqId ];
 		// Sequence taking a 16 bar pause (where that 16 dur will be encoded by N-1)
@@ -592,7 +609,8 @@ namespace Editor
 		inCPUMemory->SetByte( ATMDS_4::_seq_insdur + seqId, si.minDur = 15 );
 		inCPUMemory->SetByte( ATMDS_4::_seq_frqbase + seqId, si.baseFrq = 0 );
 		inCPUMemory->SetByte( ATMDS_4::_seq_cmdbase + seqId, si.baseCmd = 0 );
-		inCPUMemory->SetByte( inAddress, 0b10100000 ); // this is a sequence with one non-extending pause.
+		// this is a sequence with one non-extending pause, using this minimum duration.
+		inCPUMemory->SetByte( inAddress, ATMDS_4::SEQ_NoHR | ATMDS_4::SEQ_NoFRQ );
 		si.packable = SI::Packed;
 	}
 
@@ -661,11 +679,27 @@ namespace Editor
 
 	void DriverArchitectureATMDS4::ReadVirtualTablesFromMem( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
 	{
-		/*	Virtual Tables in ATMDS-4 ?
-			→ the sector information table is such a "virtual" table, as it is built and managed by the tracker/driver
-			→ ord_lo, ord_hi, sec_lo, sec_hi need to get sat up manually by now (but those virtuals are basic)
+		/*
+			The "virtual tables" - layer is the abstraction added to cope with "the new Design", where
+		 	a driver doesn't play back what the musician "sees", rather what the musician "wants to hear".
 
-			READ MEMORY	*/
+			SF2's basic desing allows for displaying the final tables of any coleur, but some tables need
+			to be generated, not edited.  Therefore, the driver architecture should actually be used for
+			both: displaying also "derrived" tables, while keeping own management information inside this class.
+
+			P.S.: until first official release of ATMDS 4 inside SF2, there won't be different driver versions.
+				  Only a "normal single speed version".
+			Planned versions:
+				-	multispeed
+				-	single_to_multi (multiple calls per frame, but only one SID-modifier-call to distribute
+									 processing time more evenly)
+				-	DualSID multispeed (as any "dual SID" configurations are non-standard for vanilla C64s,
+										it is not to be expected to use such in Demos where above variations
+										of a driver make more sense. Thus, multiSID == multiSpeed is a "req.")
+		*/
+
+
+
 		const auto sn = di.GetMusicData().m_SequenceCount;
 		m_SequenceInfo.resize( sn );
 		for ( int si = 0; si < sn; ++si ) {
@@ -697,11 +731,18 @@ namespace Editor
 	{
 		std::vector< int > res( 128, 0 );
 		uint8_t			   tmp[ 256 ];
-		for ( int song = 0; song < 8; song++ ) {
-			if ( mem->GetByte( ATMDS_4::_init + 4 * song + 2 ) ) // song without upticks is undefined!
+		for ( int song = 0; song < 16; song++ ) {
+			uint16_t onxt = mem->GetWord( ATMDS_4::_song + 8 * song );
+			bool needOrder[ 4 ] = { true };	// initially, all tracks need order data
+			if ( onxt ) { // song without order-address is undefined!
+				/**
+				 *	Now, the "single order approach" shows its "shortcomings", here.  We really have to note for
+				 *	each sequence, which tock-length it has, as well as the duration of the last event of the
+				 *	sequence to be able to determine order track access succession.  The only thing we know for
+				 *	sure is the initial state: Track 4 will fetch first, followed by the other tracks in descending
+				 *	order.
+				 */
 				for ( int track = 0; track < 4; track++ ) {
-					auto addr = mem->GetByte( ATMDS_4::_ord_lo + track + 4 * song )
-								| ( mem->GetByte( ATMDS_4::_ord_hi + track + 4 * song ) << 8 );
 					// use the song track data pointer to retrieve the track address
 					if ( addr ) { // is an order not "memorized, it does not yet exist."
 						mem->GetData( addr, tmp, 256 );
@@ -715,6 +756,7 @@ namespace Editor
 						}
 					}
 				}
+			}
 		}
 		return res;
 	}

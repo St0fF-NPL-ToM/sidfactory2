@@ -42,6 +42,8 @@ namespace Editor
 	  public:
 		enum class AdditionalFeatures { VirtualDataTables };
 
+		/** TODO: This does not belong into the architecture itself.  It rather needs a more
+			abstracted interface definition that any architecture can extend to fit its own needs. */
 		struct PlayMarkerInfo
 		{
 			unsigned char m_OrderListIndex;	  // position in order list
@@ -53,7 +55,11 @@ namespace Editor
 			unsigned char m_NextInstrumentAddress; // rather an index, I think.
 			bool		  m_SequenceInUse;		   // I don't understand
 		};
-		// This way a derived CTor can do the Event-Description init. See SF2 arch for details.
+		/**
+		 *	This way a derived CTor can do the Event-Description init. → See SF2 arch for details.
+		 *	Using this basic Event-Description and the default SF2 "N x Order→Sequence" Music Transport Layer,
+		 *	further abstraction within the driver architecture is possible.
+		 */
 		IDriverArchitecture( FieldDefinition::SemanticInit&& Oparam, FieldDefinition::SemanticInit&& Ocommand,
 							 FieldDefinition::SemanticInit&& Opayload, FieldDefinition::SemanticInit&& Sparam,
 							 FieldDefinition::SemanticInit&& Scommand, FieldDefinition::SemanticInit&& Spayload )
@@ -64,43 +70,34 @@ namespace Editor
 		// Static constants cannot be made inherited. So we give it another virtual …
 		virtual uint8_t GetID() const noexcept { return 0xff; }
 
-		// Default SF2 Architectural interface
-		using CPU = Emulation::CPUMemory;
+		// Correct Interface:	give CPUmemory, let DriverArchitecture decide actions, receive result
+		// e.g.: initEmpty to create an empty data set with a single song initialized to loop silence.
+		//		 initSong to create the data needed for another song and return ID of song created, or OOM.
+		using CPU													   = Emulation::CPUMemory;
 
+		virtual bool			   InitializeEmpty( CPU* inCPUMemory ) = 0;
+		virtual uint8_t			   InitializeSong( CPU* inCPUMemory )  = 0;
+
+		// unified order / sequence operations
 		virtual bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& )	  = 0;
 		virtual EventsPackResult   PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer )	  = 0;
 		virtual EventsUnpackResult UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer )		  = 0;
 		virtual EventsPackedRowPos GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
 															   uint8_t* m_Data, uint16_t m_PackedSize ) const = 0;
-
-		virtual void			   PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
-															   CPU*							  inCPUMemory,
-															   const DriverInfo&			  inDriverInfo )  = 0;
-
-		/** Let's go for some criticism pointing out the route to "correct" development …
-		 *	→ WTF ... "SetEmptySequence", "SetEmptyOrderList" - did you mean "initializeSong" maybe?
-		 */
-		virtual void			   SetEmptySequence( CPU* inCPUMemory, unsigned short inAddress )			  = 0;
-		virtual void			   SetEmptyOrderList( CPU* inCPUMemory, unsigned short inAddress )			  = 0;
-		// Correct Interface:	give CPUmemory, let DriverArchitecture decide actions, receive result
-		// e.g.: initEmpty to create an empty data set with a single song initialized to loop silence.
-		//		 initSong to create the data needed for another song and return ID of song created, or OOM.
-		virtual bool			   InitializeEmpty( CPU* inCPUMemory )										  = 0;
-		virtual uint8_t			   InitializeSong( CPU* inCPUMemory )										  = 0;
-
 		// enhancement to the original interface
 		virtual bool			   Supports( AdditionalFeatures feat ) const noexcept { return false; }
 
 		// Drivers using tables that should be managed by the Editor (e.g. their Architecture) - use virtual
-		// tables. This functionality is for "keeping up" in both directions.
+		// tables.  This functionality is for "keeping up" in both directions.
 		virtual void			   ReadVirtualTablesFromMem( DriverInfo&, Emulation::CPUMemory& ) noexcept {}
+		// not really sure if we need this.  The above is for "initial sync", anything else gets triggered thru
+		// data sources …
 		virtual bool WriteVirtualTablesToMem( DriverInfo&, Emulation::CPUMemory& ) noexcept { return true; }
 
-		// Driver Utility architectural functionality:
+		// Driver Utility architectural functionality (moved from several sites into the architecture):
 		// → all these functions operate on driver byte data, so they are certainly driver_arch_dependent …
 		// → all these functions operate on a certain driver state / driver info, thus the call signature will
 		//	  always contain input memory and a driver info containing the current states.
-
 		virtual std::vector< uint16_t > GetOrderListsLength( DRIVER_UTIL_PARAMS ) const noexcept			  = 0;
 		virtual std::vector< int >		GetSequenceUsageCount( DRIVER_UTIL_PARAMS ) const noexcept			  = 0;
 		virtual uint16_t				GetEndOfMusicDataAddress( DRIVER_UTIL_PARAMS ) const noexcept		  = 0;
@@ -111,8 +108,24 @@ namespace Editor
 		virtual uint8_t		  GetHighestInstrumentIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept			  = 0;
 		virtual uint8_t		  GetHighestCommandIndexUsed( DRIVER_UTIL_PARAMS ) const noexcept				  = 0;
 
+		// Another missing abstraction.  The optimization algorithm depends heavily on the driver architecture
+		// and the way it does its processing later on.  Sometimes a "wasted" byte here is better for performance
+		// than a "saved" byte somewhere else … only the optimizer should know …
+		// … and an optimizer should actually be mandatory, thus pure virtual.
 		virtual bool		  GetOptimizer( DriverInfo&, std::unique_ptr< IOptimizer >& tgt ) const noexcept  = 0;
 
+		// I am not sure the following functionality belongs into the architecture
+		virtual void			   PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
+															   CPU*							  inCPUMemory,
+															   const DriverInfo&			  inDriverInfo ) = 0;
+
+		/** Let's go for some criticism pointing out the route to "correct" development …
+		 *	→ WTF ... "SetEmptySequence", "SetEmptyOrderList" - did you mean "initializeSong" maybe?
+		 */
+		virtual void			   SetEmptySequence( CPU* inCPUMemory, unsigned short inAddress )			 = 0;
+		virtual void			   SetEmptyOrderList( CPU* inCPUMemory, unsigned short inAddress )			 = 0;
+
+		// Most important: the differenciation between both levels of music transport …
 		const EventDefinition m_OrderEvents;
 		const EventDefinition m_SequenceEvents;
 	};
