@@ -110,24 +110,19 @@ elseif ( INPUT AND OUTPUT )
     set( RE_multi "[.]label ([a-zA-Z_][a-zA-Z_0-9]*)=[$]([0-9a-fA-F]+) {[^{}]*}\n" )
     set( RE_nazi "[.]namespace ([a-zA-Z_][a-zA-Z_0-9]*) {[^{}]*}\n" )
 
-    function( get_complex_list CPX CRE RES TYP )
-        unset( RES )
-        unset( ENUM )
-        string( REGEX REPLACE "${${CRE}}" "\\1" _pfx "${${CPX}}" )
+    function( get_complex_list CPX REPLACEMENT_RE NAME_VAR ITEMS_VAR )
+        unset( ${ITEMS_VAR} )
+        string( REGEX REPLACE "${${REPLACEMENT_RE}}" "\\1" ${NAME_VAR} "${${CPX}}" )
         string( REGEX MATCHALL "${RE_simple}" _smp "${${CPX}}" )
         if ( NOT _smp ) # no simple items - a label may simply have started at a block start.
-            string( REGEX REPLACE "${${CRE}}" "\\1 = 0x\\2" "${RES}" "${${CPX}}" )
+            string( REGEX REPLACE "${${REPLACEMENT_RE}}" "\\1 = 0x\\2" ${NAME_VAR} "${${CPX}}" )
         else()
-            unset( _all )
             foreach( _i IN LISTS _smp )
                 string( REGEX REPLACE "${RE_simple}" "\\1 = 0x\\2" _i "${_i}" )
-                list( APPEND _all "${_i}" )
+                list( APPEND ${ITEMS_VAR} "${_i}" )
             endforeach()
-            list( JOIN _all ", " _all )
-            string( CONFIGURE "\tenum class @_pfx@ : @TYP@ { @_all@ }" ENUM @ONLY )
         endif()
-        list( APPEND _ENUMS ${ENUM} )
-        return( PROPAGATE ${RES} _ENUMS )
+        return( PROPAGATE ${NAME_VAR} ${ITEMS_VAR} )
     endfunction()
 
     function( sort_labels L )
@@ -153,46 +148,51 @@ elseif ( INPUT AND OUTPUT )
 
     # complex lines: ignore complexity, make'em simple. Complex labels are not needed!
     foreach( _cl IN LISTS _m )
-        unset( _clr )
-        get_complex_list( _cl RE_multi _clr "uint16_t" )
-        if ( _clr )
-            sort_labels( _clr )
-            string( JOIN "\n" _d "${_d}" "${_clr}" )
+        message( NOTICE "multi-Label")
+        get_complex_list( _cl RE_multi CLN CLIT )
+        if ( CLIT ) # not an empty list?
+            list( JOIN CLIT ", " CLIT )
+            string( CONFIGURE "\tenum class @CLN@ : uint16_t { @CLIT@ };" CLN @ONLY )
+            string( APPEND _ENUMS "\n${CLN}" )
+        else()
+            list( APPEND _d "\tconstexpr uint16_t ${CLN}" )
         endif()
     endforeach()
 
-    # nazi lines: here, complexity is what we would like to parse to make it an enum …
+    # nazi lines: here, complexity is what we would like to parse to make it an enumeration thing …
     foreach( _nl IN LISTS _n )
-        unset( _clr )
-        get_complex_list( _nl RE_nazi _clr "uint8_t" )
-        if ( _clr )
-            sort_labels( _clr )
-            string( JOIN "\n" _d "${_d}" "${_clr}" )
+        get_complex_list( _nl RE_nazi CLN CLIT )
+        if ( CLIT ) # not an empty list?
+            list( TRANSFORM CLIT PREPEND "\t\tconstexpr uint8_t " )
+            list( JOIN CLIT ";\n" CLIT )
+            string( CONFIGURE "\tstruct @CLN@ {\n@CLIT@\t};" CLN @ONLY )
+            string( APPEND _ENUMS "\n${CLN}" )
+        else()
+            list( APPEND _d "\tconstexpr uint16_t ${CLN}" )
         endif()
     endforeach()
 
     # make every line a valid CPP statement
     string( REGEX REPLACE "\t([^\n]+)" "\tconstexpr uint16_t \\1;" _o "${_d}" )
-    list( JOIN _ENUMS ";\n" _ENUMS )
     if ( NS )
         file( CONFIGURE OUTPUT "${OUTPUT}" CONTENT [=[
 #include <cstdint>
 
 namespace @NS@ {
-    // Enumerations compiled from '@INPUT@'
+    // Enumerations compiled from '@INPUT@'s complex labels and namespaces
 @_ENUMS@;
 
-    // Constants compiled from '@INPUT@'
+    // Constants compiled from '@INPUT@'s labels
 @_o@
 }
 ]=]     @ONLY )
     else()
         file( CONFIGURE OUTPUT "${OUTPUT}" CONTENT [=[
 #include <cstdint>
-    // Enumerations compiled from '@INPUT@'
+    // Enumerations compiled from '@INPUT@'s complex labels and namespaces
 @_ENUMS@
 
-    // Constants compiled from '@INPUT@'
+    // Constants compiled from '@INPUT@'s labels
 @_o@
 ]=]     @ONLY )
     endif()
