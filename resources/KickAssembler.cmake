@@ -5,7 +5,36 @@
     - Kickassembler target generation:
         - to "create one KickAssembler Run" - we know that could build a full demo.
         - one main source file, one main output file name required
+    - turns on KickAssembler debug-switch and debug info file dumping if on "DEBUG|RELWITHDEBINFO"-builds
 
+    Optional switch: "SYMBOLS" - turns on symbol generation (KickAssembler: "-symbolfile")
+    Optional single value parameters:
+        -   "DEST_DIR": to move the generated file ${OUTPUT_NAME} into after success
+        -   "CPP_INCL": to create a CPP header file from the symbol file (value is the target file name)
+            -   automatically turns on "SYMBOLS"
+        -   "CPP_NS":   if this option is given, all constants within the generated header file are placed
+                        inside this namespace.  If no CPP_INCL target file is given, the option is ignored.
+    Optional multi value parameters:
+        -   "INCLUDES": not explicitly needed by kickassembler, but helps keeping the CMake build system
+                        cleanly organized, if all included assembly sources are given
+        -   "LIBDIRS":  what the name says …
+        -   "DEFINES":  what the name says … (remember: KickAssembler only allows named defines
+                                                         - BUT THEY HAVE NO VALUE - defined or not.)
+        -   "DEPENDENT_TARGETS":    a list of CMake buildsystem targets (should already exist), that should
+                                    depend on this current assembly target.
+
+    CPP Header file generation:
+    KickAssembler can generate symbolfiles and debug dumps.  While the debug dumps contain detailed
+    structured and parseable information, it contains way too much to be true.
+    The symbolfiles on the other hand are dumped to be "re-importable" by the assembler.  So all they
+    contain are label, structured label and namespace definitions.  Those are like 3 RegEx away from
+    being live-importable:
+        -   simple assembly-labels are converted to "constexpr uin16_t ${NAME} = ${VALUE};"
+        -   structured labels get converted into a uint16_t-based "enum class ${TOP_LABEL}",
+            containing all sub-labels as enumerated '${NAME} = ${VALUE}' pairs.
+        -   namespaces are handled pretty much the same as structured labels: they enum class base
+            type is 'uint8_t'
+    The generated header file includes <cstdint> itself to provide for uint8_t and uint16_t.
 ]]
 cmake_minimum_required( VERSION 4.2 )
 
@@ -81,7 +110,7 @@ elseif ( INPUT AND OUTPUT )
     set( RE_multi "[.]label ([a-zA-Z_][a-zA-Z_0-9]*)=[$]([0-9a-fA-F]+) {[^{}]*}\n" )
     set( RE_nazi "[.]namespace ([a-zA-Z_][a-zA-Z_0-9]*) {[^{}]*}\n" )
 
-    function( get_complex_list CPX CRE RES )
+    function( get_complex_list CPX CRE RES TYP )
         unset( RES )
         unset( ENUM )
         string( REGEX REPLACE "${${CRE}}" "\\1" _pfx "${${CPX}}" )
@@ -95,7 +124,7 @@ elseif ( INPUT AND OUTPUT )
                 list( APPEND _all "${_i}" )
             endforeach()
             list( JOIN _all ", " _all )
-            string( CONFIGURE "\tenum class @_pfx@ : uint16_t { @_all@ }" ENUM @ONLY )
+            string( CONFIGURE "\tenum class @_pfx@ : @TYP@ { @_all@ }" ENUM @ONLY )
         endif()
         list( APPEND _ENUMS ${ENUM} )
         return( PROPAGATE ${RES} _ENUMS )
@@ -125,7 +154,7 @@ elseif ( INPUT AND OUTPUT )
     # complex lines: ignore complexity, make'em simple. Complex labels are not needed!
     foreach( _cl IN LISTS _m )
         unset( _clr )
-        get_complex_list( _cl RE_multi _clr )
+        get_complex_list( _cl RE_multi _clr "uint16_t" )
         if ( _clr )
             sort_labels( _clr )
             string( JOIN "\n" _d "${_d}" "${_clr}" )
@@ -135,7 +164,7 @@ elseif ( INPUT AND OUTPUT )
     # nazi lines: here, complexity is what we would like to parse to make it an enum …
     foreach( _nl IN LISTS _n )
         unset( _clr )
-        get_complex_list( _nl RE_nazi _clr )
+        get_complex_list( _nl RE_nazi _clr "uint8_t" )
         if ( _clr )
             sort_labels( _clr )
             string( JOIN "\n" _d "${_d}" "${_clr}" )

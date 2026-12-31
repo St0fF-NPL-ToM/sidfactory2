@@ -22,6 +22,7 @@ set( HEADERS ${CONST}
     driver_arch_atmds4.h
 )
 set( SOURCES
+    ATMDS_4-DataDesign.cpp
     driver_arch_atmds4.cpp
 )
 set( DRV "main.asm" )
