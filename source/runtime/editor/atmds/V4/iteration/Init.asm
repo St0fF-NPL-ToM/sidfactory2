@@ -53,9 +53,9 @@ driver_run_init:			.memblock "Driver Initialization"
 							ldx #21						// Init-Loop: set up initial states
 						!:	lda _song+5,y				// spread uptick count to all tracks
 							sta tocks,x
-							lda #8						// during uptick, enable engine
+							lda bit_3: #8				// during uptick, enable engine
 							sta reset,x					// override (better: jumpPast) via RST
-							lda #E_read_order			// dispatch to order_read
+							lda #DP_FETCH_ORDER			// dispatch to order_read
 							sta dispatch,x				// on all tracks
 							lda #$ff
 							sta route_mod,x				// set mod and frq unrouted
@@ -73,7 +73,7 @@ driver_run_init:			.memblock "Driver Initialization"
 							txa							// Default frqId-route: ARP
 							sta route_frqId,x			// → equals 0 + track_offset
 							sbx #7
-							bpl !-
+			bit_4:			bpl !-
 
 							lda _song+6,y
 							sta gain					// song initial global volume

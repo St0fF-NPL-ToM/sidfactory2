@@ -67,15 +67,15 @@
 						sta tg_id,x             // 5
 						bmi tg_disabled         //→(30)
 		tg_single:      sta tg_delay,x          //←(40)
-						bmi tg_not1st           //→(43)
+						bne tg_not1st           //→(43)
 
 		tg_flipdir:     lda tg_delay,x          //←(17)
 						bmi tg_done_single      // 2→(20)
 						sta tg_cnt,x            // 5
 						lda tg_dir,x            // 4
 						bpl tg_not1st           // 2→(31)
-						cmp #$e0                // 2
-						bcs tg_single           // 2→(35)
+						bit bit_5               // 4
+						bne tg_single           // 2→(35)
 						asl tg_delay,x          // 6
 		tg_not1st:      asl                     // 2←(31,43)
 						sec                     // 2

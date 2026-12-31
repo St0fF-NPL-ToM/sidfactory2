@@ -191,7 +191,7 @@
 							sta flt_cache_cmd
 							lda #$ff
 							sta nxt_cmd+21
-							lda #E_restoreFlt
+							lda #DP_RESTORE
 							sta flt_tock_override
 							bne td_AF_Pause					// Copies this Track's nxt_evt and runs Filter-ST-tasks
 
@@ -200,7 +200,7 @@
 							cmp #$e0						//	→ Filter will play some Note
 							bcc td_flt_done					//  	… no override possible.
 							lda nxt_evt,x					// So, all cases where no frqId-Override via nxt_evt is
-							ora #$80						// possible were ruled out, use "our event" as TIEnote
+							ora bit_7: #$80					// possible were ruled out, use "our event" as TIEnote
 							sta nxt_evt+21					// to override the filter. (using its own event duration)
 				td_CSdone:	bcs td_flt_done					// done overriding the filter.
 
@@ -256,36 +256,48 @@
 							lda _cmd_param,y
 							clv
 							bvc cmdjmp: pc_none
-			pc_jmptb:		jmp exec_AD
-							jmp exec_SR
-							jmp exec_ADSR
-							jmp exec_ARP
-							jmp exec_FFX
-							jmp exec_NFX
-							jmp exec_OCI
-							jmp exec_MFX
-							jmp exec_OXI
-							jmp exec_MSC
-							jmp exec_KMR
-							jmp exec_VOL
-							jmp exec_SPD
-			cmd:{
-				.var __cmd = 0
-				.label AD	= __cmd; .eval __cmd += 3
-				.label SR	= __cmd; .eval __cmd += 3
-				.label ADSR	= __cmd; .eval __cmd += 3
-				.label ARP	= __cmd; .eval __cmd += 3
-				.label FFX	= __cmd; .eval __cmd += 3
-				.label NFX 	= __cmd; .eval __cmd += 3
-				.label OCI 	= __cmd; .eval __cmd += 3
-				.label MFX 	= __cmd; .eval __cmd += 3
-				.label OXI 	= __cmd; .eval __cmd += 3
-				.label MSC 	= __cmd; .eval __cmd += 3
-				.label KMR 	= __cmd; .eval __cmd += 3
-				.label VOL 	= __cmd; .eval __cmd += 3
-				.label SPD 	= __cmd; .eval __cmd += 3
-			}
-			pc_none:		jmp play_engines
+		cmd0:
+		.namespace CMD {
+			#if _has_AD
+							jmp exec_AD ; .label AD = * - cmd0 - 3
+			#endif
+			#if _has_SR
+							jmp exec_SR ; .label SR = * - cmd0 - 3
+			#endif
+			#if _has_ADSR
+							jmp exec_ADSR ; .label ADSR = * - cmd0 - 3
+			#endif
+			#if _has_ARP
+							jmp exec_ARP ; .label ARP = * - cmd0 - 3
+			#endif
+			#if _has_FFX
+							jmp exec_FFX ; .label FFX = * - cmd0 - 3
+			#endif
+			#if _has_NFX
+							jmp exec_NFX ; .label NFX = * - cmd0 - 3
+			#endif
+			#if _has_OCI
+							jmp exec_OCI ; .label OCI = * - cmd0 - 3
+			#endif
+			#if _has_MFX
+							jmp exec_MFX ; .label MFX = * - cmd0 - 3
+			#endif
+			#if _has_OXI
+							jmp exec_OXI ; .label OXI = * - cmd0 - 3
+			#endif
+			#if _has_MSC
+							jmp exec_MSC ; .label MSC = * - cmd0 - 3
+			#endif
+			#if _has_KMR
+							jmp exec_KMR ; .label KMR = * - cmd0 - 3
+			#endif
+			#if _has_VOL
+							jmp exec_VOL ; .label VOL = * - cmd0 - 3
+			#endif
+			#if _has_SPD
+							jmp exec_SPD ; .label SPD = * - cmd0 - 3
+			#endif
+		}	pc_none:		jmp play_engines
 
 	.memblock "Ticking Engine - Tock: note/pause start tick"
 		//
@@ -333,9 +345,9 @@
 			tock_tick:		ldy seq_id,x
 							lda seq_pos,x					// Sequence at end?
 							cmp _seq_size,y
-							lda #E_read_sequence			// prepare default: read_sequence
+							lda #DP_FETCH_SEQ			// prepare default: read_sequence
 							bcc !+
-							lda #E_read_order				// end of sequence: request = read_order
+							lda #DP_FETCH_ORDER				// end of sequence: request = read_order
 							clc								// save those two cycles if possible
 						!:	sta dispatch,x					// set dispatch for next round.
 

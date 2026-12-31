@@ -55,23 +55,23 @@ namespace Editor
 		static constexpr uint8_t Descriptor = ATMDS_4::driver_descriptor;
 		uint8_t					 GetID() const noexcept override { return Descriptor; }
 
-		bool					 MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
-		EventsPackResult		 PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
-		EventsUnpackResult		 UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
-		EventsPackedRowPos		 GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
-															 uint8_t* m_Data, uint16_t m_PackedSize ) const override;
+		bool					 Supports( AdditionalFeatures feat ) const noexcept override
+		{ return ( feat == AdditionalFeatures::VirtualDataTables ); }
 
-		void SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
-		void SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		void			   ReadVirtualTablesFromMem( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
+		bool			   InitializeEmpty( CPU* inCPUMemory ) override;
+		uint8_t			   InitializeSong( CPU* inCPUMemory ) override;
+
+		bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
+		EventsPackResult   PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
+		EventsUnpackResult UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
+		EventsPackedRowPos GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
+													   uint8_t* m_Data, uint16_t m_PackedSize ) const override;
+
+		void			   SetEmptySequence( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
+		void			   SetEmptyOrderList( Emulation::CPUMemory* inCPUMemory, unsigned short inAddress ) override;
 		void PostInitSetPlaybackIndices( std::vector< PlayMarkerInfo >& inPlayMarkerInfoList,
 										 Emulation::CPUMemory* inCPUMemory, const DriverInfo& inDriverInfo ) override;
-
-		bool Supports( AdditionalFeatures feat ) const noexcept override;
-		void ReadVirtualTablesFromMem( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
-		bool WriteVirtualTablesToMem( DriverInfo&, Emulation::CPUMemory& ) noexcept override;
-
-		bool InitializeEmpty( CPU* inCPUMemory ) override;
-		uint8_t					InitializeSong( CPU* inCPUMemory ) override;
 
 		std::vector< uint16_t > GetOrderListsLength( DRIVER_UTIL_PARAMS ) const noexcept override;
 		std::vector< int >		GetSequenceUsageCount( DRIVER_UTIL_PARAMS ) const noexcept override;
@@ -87,7 +87,7 @@ namespace Editor
 
 	  private:
 		SI					 PPSequence( const IDataSourceEvents& inData ) const noexcept;
-		void				 InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) noexcept;
+		void 				 ProcessMemorySequence( int id, Emulation::CPUMemory&  );
 		std::vector< int >	 CreateSequenceUsageCount( const CPU* ) const noexcept;
 
 		uint8_t				 m_LastSequenceChangePosition;

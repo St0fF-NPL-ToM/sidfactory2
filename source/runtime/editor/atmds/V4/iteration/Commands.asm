@@ -40,27 +40,26 @@ exec_ARP:					sta at_pos,x		// initiate ARP table
 							sta at_delay,x		// as this belongs to default routing, no routing is changed
 							sta route_frqId,x	// reset frqId-Route to default using ARP
 							beq cmd_done
-.memblock "Command: FFX"
+.memblock "Command: FFX [frequency fx]"
 exec_FFX:					tay
 							jsr init_fx
 							sta route_frq,x
 							bpl cmd_done
-.memblock "Command: NFX"
+.memblock "Command: NFX [note fx]"
 exec_NFX:					tay
 							jsr init_fx
 							sta route_frqId,x
 							bpl cmd_done
-.memblock "Command: OCI"
+.memblock "Command: OCI [override control index]"
 exec_OCI:					sta ins_ti,x
 							bvc cmd_done
-.memblock "Command: MFX"
+.memblock "Command: OMX [override modificator fx]"
 exec_MFX:					sta ins_fx,x
 							bvc cmd_done
-.memblock "Command: OXI"
+.memblock "Command: OXI [override extra index]"
 exec_OXI:					sta ins_xi,x
 							bvc cmd_done
-
-.memblock "Command: MSC"
+.memblock "Command: MSC [modificator set const]"
 exec_MSC:					tay								// save constant parameter index
 							txa								// build the modificator route
 							clc
@@ -71,7 +70,7 @@ exec_MSC:					tay								// save constant parameter index
 							lda _params_c0,y
 							sta const_h,x
 							// unset FX using KMR, so this route is not altered this tock anymore
-.memblock "Command: KMR"
+.memblock "Command: KMR [keep modificator running]"
 exec_KMR:					lda #$80						// override FX as undefined:
 							sta ins_fx,x					// → should leave mod route untouched
 							bmi cmd_doneA80
@@ -81,7 +80,7 @@ exec_VOL:					sta driver_vars1-1
 							sta gain
 							bpl cmd_done
 
-.memblock "Command: SPD"
+.memblock "Command: SPD [Speed: groove table index]"
 exec_SPD:					tay
 							sty spd_tbl_index
 							dey

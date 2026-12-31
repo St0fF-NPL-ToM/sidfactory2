@@ -17,38 +17,21 @@ namespace Editor
 #define SN		   SentinelType::NoSentinel
 #define log( ... ) Utility::Logging::instance().Info( __VA_ARGS__ )
 
-	void DriverArchitectureATMDS4::InitSeqDataFromMemoryIfAvailable( const IDataSourceEvents& inData ) noexcept
-	{
-		// this call should collect the whole "internal" sequence_info table
-		const auto sz = inData.m_DriverInfo.GetMusicData().m_SequenceCount;
-		for ( int i = 0; i < sz; ++i ) {
-			auto& s		 = m_Data.m_sequences[ i ].;
-			s.size		 = inData.Peek( ATMDS_4::_seq_size + i );
-			const auto c = inData.Peek( ATMDS_4::_seq_insdur + i );
-			s.minDur	 = c & 0x1f;
-			s.insBank	 = c & 0x20;
-			s.baseFrq	 = inData.Peek( ATMDS_4::_seq_frqbase + i );
-			s.baseCmd	 = inData.Peek( ATMDS_4::_seq_cmdbase + i );
-			s.packable	 = s.size ? SI::Packed : SI::Packable;
-		}
-	}
-
 	DriverArchitectureATMDS4::DriverArchitectureATMDS4()
-		: IDriverArchitecture( { { -0x3f, 0x3f, 0xbf, 0x00 },
-								 { { SentinelType::Empty, 0x00, "  " },
-								   { SentinelType::Loop, 0xff, "loop" },
-								   { SentinelType::Stop, 0xfe, "stop" } } },
-							   { { 0, 0, 0, 0 }, {} }, { { 0x00, 0x7f, 0x00, 0x00 }, {} },
-							   { { 0x00, 0x3f, 0x0 },
-								 { { SentinelType::Empty, 0x80, "  " },
-								   { SentinelType::Legato, 0xf0, "**" },
-								   { SentinelType::Stop, 0xff, "  " } } },
-							   { { 0x00, 0x7f, 0x00 }, { { SentinelType::Empty, 0x80, "  " } } },
-							   { { 0x00, 0x5f, 0x00 },
-								 { { SentinelType::Empty, 0xfe, "---" },
-								   { SentinelType::Gate, 0xff, "+++" },
-								   { SentinelType::Mark, 0xfd, "+o+" },
-								   { SentinelType::Mark2, 0xfc, "-o-" } } } )
+		: IDriverArchitecture( // automation: constants from ATMDS_4-namespace come from the Assembler!
+			  { { ATMDS_4::TRP_MIN, ATMDS_4::TRP_MAX, ATMDS_4::ORD_TRP_CTR, ATMDS_4::ORD_TRP_CTR },
+				{ { SentinelType::Empty, 0x00, "  " }, { SentinelType::Loop, ATMDS_4::ORD_PARAM::LOP, "lop" } } },
+			  { { 0, 0, 0, 0 }, {} }, { { 0x00, 0x7f, 0x00, 0x00 }, {} },
+			  { { 0x00, 0x3f, 0x0 },
+				{ { SentinelType::Empty, ATMDS_4::SEQ_PARAM::EMPTY, "  " },
+				  { SentinelType::Legato, ATMDS_4::SEQ_PARAM::LEGATO, "**" },
+				  { SentinelType::Stop, ATMDS_4::SEQ_PARAM::STOP, "  " } } },
+			  { { 0x00, 0x7f, 0x00 }, { { SentinelType::Empty, ATMDS_4::SEQ_COMND::EMPTY, "  " } } },
+			  { { 0x00, 0x7f, 0x00 },
+				{ { SentinelType::Empty, ATMDS_4::SEQ_PAYLD::EMPTY, "---" },
+				  { SentinelType::Gate, ATMDS_4::SEQ_PAYLD::GATE, "+++" },
+				  { SentinelType::Mark, ATMDS_4::SEQ_PAYLD::MARK, "+o+" },
+				  { SentinelType::Mark2, ATMDS_4::SEQ_PAYLD::MARK2, "-o-" } } } )
 	{}
 
 	bool DriverArchitectureATMDS4::MayPushData( IDataSourceEvents& s, const DriverInfo& di, const DriverState& ds )
@@ -90,11 +73,11 @@ namespace Editor
 							return false;
 					// The sequence is not currently processed, or processing has not yet reached the changes
 					// → we can update sequence data as well as sequence info data.
-					s.Poke( ATMDS_4::_seq_size + id, m_SequenceInfo[ id ].size );
-					s.Poke( ATMDS_4::_seq_insdur + id,
-							( m_SequenceInfo[ id ].minDur & 0x1f ) | ( m_SequenceInfo[ id ].insBank & 0x20 ) );
-					s.Poke( ATMDS_4::_seq_frqbase + id, m_SequenceInfo[ id ].baseFrq );
-					s.Poke( ATMDS_4::_seq_cmdbase + id, m_SequenceInfo[ id ].baseCmd );
+					auto& sd = m_Data.sequences[ id ];
+					s.Poke( ATMDS_4::_seq_size + id, sd.size );
+					s.Poke( ATMDS_4::_seq_insdur + id, ( sd.minDur & 0x1f ) | ( sd.insBank & 0x20 ) );
+					s.Poke( ATMDS_4::_seq_frqbase + id, sd.baseFrq );
+					s.Poke( ATMDS_4::_seq_cmdbase + id, sd.baseCmd );
 				}
 				return true;
 			}
@@ -206,12 +189,11 @@ namespace Editor
 				if ( sz < MAX_SEQUENCE_PACKED_SIZE ) {
 					x.size = static_cast< uint8_t >( sz );
 					x.ir.clear();
-					x.packable = SI::Packed;
+					x.packable				  = SI::Packed;
 					// update internal sequence info - will be written as soon as MayPushData returns true!
-					if ( m_SequenceInfo.size() <= SeqID ) m_SequenceInfo.resize( SeqID );
-					m_SequenceInfo[ SeqID ] = x;
+					m_Data.sequences[ SeqID ] = x;
 					// Create a buffer of the exact size of the packed data and copy the data into it
-					uint8_t* pd				= new uint8_t[ sz ];
+					uint8_t* pd				  = new uint8_t[ sz ];
 					memcpy( pd, od, sz );
 					return { pd, sz };
 				}
@@ -260,84 +242,88 @@ namespace Editor
 			r.m_PackingErrorState = ( pos >= MAX_ORDER_PACKED_SIZE );
 			return r;
 		} else {
-			uint8_t *	  src{ inTernalBuffer }, D{}, lcs{ 0xff }, lis{ 0xff }, nb, cb;
-			int			  row{ -1 };
-			const auto	  SeqID = o.GetId();
+			// Unpacking a Sequence from memory requires sequence information to be available.
+			// Sequence Info is pulled right from the start, so we shouldn't have to worry about it.
 			const uint8_t NoHR = 0x80, CMD = 0x40, NoFRQ = 0x20, SetBase = 0x80;
+			const auto	  SeqID = o.GetId();
+			auto&		  SI	= m_Data.sequences[ SeqID ]; // SequenceInfo item
+			if ( !SI.ds ) SI.ds = &o;						 // set up pointer upon first access
+			uint8_t *src{ inTernalBuffer }, lcs{ 0xff }, lis{ 0xff }, nb{ SI.baseFrq }, cb{ SI.baseCmd };
+			SI.tocks = -1;
+			SI.ir.clear(); // clear internal extra-event list, it will be rebuilt
 
-			if ( m_SequenceInfo.size() <= SeqID ) InitSeqDataFromMemoryIfAvailable( o );
-
-			const auto& info = m_SequenceInfo.at( SeqID );
-			nb = info.baseFrq, cb = info.baseCmd;
-			while ( src < inTernalBuffer + info.size ) {
-				auto&	   E  = o.ClearEvent( ++row );
+			while ( src < inTernalBuffer + SI.size ) {
+				auto&	   I  = SI.ir.emplace_back();
+				auto&	   E  = o.ClearEvent( ++SI.tocks );
 				const auto b0 = *( src++ );
 				const auto b1 = *( src );
-				D			  = info.minDur;
+				uint8_t	   D  = SI.minDur;
 				// Instrument setup variants: %0x1xxxxx
 				if ( ( b0 & ( NoHR | NoFRQ ) ) == NoFRQ ) {
-					lis = E.m_Param = info.insBank ^ ( b0 & 0x3f );
+					lis = E.m_Param = SI.insBank ^ ( b0 & 0x3f );
 					// INS+noCMD → Note is full with rebase
 					if ( ( b0 & ( NoHR | CMD | NoFRQ ) ) == NoFRQ ) {
-						E.m_Payload = b1 & 0x7f;
-						if ( b1 & 0x80 ) nb = E.m_Payload;
+						I.m_Payload = E.m_Payload = b1 & 0x7f;
+						if ( b1 & 0x80 ) nb = E.m_Payload, I.set_base = true;
+						I.frq5 = I.one_byte = false;
 					}
 				}
 				// Pause setup variants: %1x1xxxxx
 				if ( ( b0 & ( NoHR | NoFRQ ) ) == ( NoHR | NoFRQ ) ) {
 					// Read sentinel and duration
 					D += ( ( b0 >> 1 ) & 7 );
+					const auto& SEPS = m_SequenceEvents.m_Payload.m_Sentinels;
 					switch ( b0 & 0b00010001 ) {
-						case 0:
-							E.m_Payload = m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Empty );
-							break;
-						case 1:
-							E.m_Payload = m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Gate );
-							break;
-						case 16:
-							E.m_Payload = m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Mark2 );
-							break;
-						case 17:
-							E.m_Payload = m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Mark );
-							break;
+						case 0: E.m_Payload = SEPS.GetSentinel( SentinelType::Empty ); break;
+						case 1: E.m_Payload = SEPS.GetSentinel( SentinelType::Gate ); break;
+						case 16: E.m_Payload = SEPS.GetSentinel( SentinelType::Mark2 ); break;
+						case 17: E.m_Payload = SEPS.GetSentinel( SentinelType::Mark ); break;
 					}
+					I.m_Payload = E.m_Payload;
+					I.cmd3		= false;
 				}
 				// Notes in b0: Tied Note, single Note without instrument → Y,X,0
 				if ( ( b0 & NoFRQ ) == 0 ) {
-					E.m_Payload = nb + ( b0 & 0x1f );
+					I.m_Payload = E.m_Payload = nb + ( b0 & 0x1f );
+					I.frq5					  = true;
 					if ( b0 & NoHR )
-						E.m_Param = m_SequenceEvents.m_Param.m_Sentinels.GetSentinel( SentinelType::Legato );
+						I.m_Param = E.m_Param =
+							m_SequenceEvents.m_Param.m_Sentinels.GetSentinel( SentinelType::Legato );
 				}
 				// So, this should conclude b0 contents … 2-byte-options left:
 				// - b1 is shared, b1 is freq, b1 is cmd
 				// → b1 is freq happens on: HR+INS+NOCMD → already implemented
 				if ( ( b0 & ( NoHR | CMD | NoFRQ ) ) == 0b01100000 ) { // HR+CMD+NoFRQ = shared
-					lcs = E.m_Command = ( b1 >> 5 ) + cb;
-					E.m_Payload		  = ( b1 & 0x1f ) + nb;
+					lcs = I.m_Command = E.m_Command = ( b1 >> 5 ) + cb;
+					I.m_Payload = E.m_Payload = ( b1 & 0x1f ) + nb;
+					I.cmd3 = I.frq5 = true;
+					I.one_byte		= false;
 				} else if ( b0 & CMD ) {
-					lcs = E.m_Command = b1 & 0x7f;
-					if ( b1 & 0x80 ) cb = E.m_Command;
+					lcs = I.m_Command = E.m_Command = b1 & 0x7f;
+					I.cmd3 = I.one_byte = false;
+					if ( b1 & 0x80 ) cb = E.m_Command, I.set_base = true;
 				}
+				SI.lstEvtTock = SI.tocks;
 				while ( D-- > 0 ) { // Repeat Sentinel Duration times / add Gate sentinels after Note
-					auto& F = o.ClearEvent( ++row );
+					auto& F = o.ClearEvent( ++SI.tocks );
 					F.m_Payload =
 						( !( b0 & NoHR ) ? m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Gate )
 										 : E.m_Payload );
 				}
 			}
-			o.ClearEvent( ++row ).m_Param = m_SequenceEvents.m_Param.m_Sentinels.GetSentinel( SentinelType::Stop );
-			return { ( unsigned ) row, info.size, lis, lcs, false };
+			o.ClearEvent( ++SI.tocks ).m_Param = m_SequenceEvents.m_Param.m_Sentinels.GetSentinel( SentinelType::Stop );
+			return { ( unsigned ) SI.tocks, SI.size, lis, lcs, false };
 		}
 	}
 
 	EventsPackedRowPos DriverArchitectureATMDS4::GetNextIndexPackedPosition( const IDataSourceEvents& inSource,
-																			 int inEventPosition, uint8_t* m_Data,
+																			 int inEventPosition, uint8_t* inData,
 																			 uint16_t m_PackedSize ) const
 	{
 		if ( typeid( inSource ) == typeid( DataSourceOrderList ) ) {
 			for ( uint8_t pos{}, trp{}, seq{}, row{}; pos < m_PackedSize; ) {
 				// get "next" always means find "end of row"
-				auto C = m_Data[ pos++ ];
+				auto C = inData[ pos++ ];
 				if ( C > 0x7f ) { // all commands are no sectors. But may be ends…
 					if ( C < 0xfe ) {
 						// Transpose command
@@ -345,18 +331,18 @@ namespace Editor
 					} else { // End Of Order markers …
 						// End Song:
 						if ( C == m_OrderEvents.m_Param.m_Sentinels.GetSentinel( SentinelType::Loop ) )
-							pos = m_Data[ pos ]; // a loop simply loops on
+							pos = inData[ pos ]; // a loop simply loops on
 						else break;
 					}
-					C = m_Data[ pos++ ];
+					C = inData[ pos++ ];
 				} else { // Sequence ID: row ends here.
 					seq = C;
 					if ( ++row == inEventPosition )
-						return { true, pos < m_PackedSize && m_Data[ pos ] >= 0xfe, pos, seq, trp };
+						return { true, pos < m_PackedSize && inData[ pos ] >= 0xfe, pos, seq, trp };
 				}
 			}
 		} else {
-			const auto SI = m_SequenceInfo.at( inSource.GetId() );
+			const auto SI = m_Data.sequences.at( inSource.GetId() );
 			// only packed sequence infos are complete - otherwise that sequence was in error state
 			if ( SI.packable == SI::Packed ) {
 				// Yes. This type is a left-over of non-unified order and sequence handling
@@ -368,7 +354,7 @@ namespace Editor
 
 				// begin Sequence traversal to find position inEventPosition's next data ptr
 				unsigned row{};
-				uint8_t *src{ m_Data }, cmd{ 0xff }, N{}, baseCmd{ SI.baseCmd }, baseFrq{ SI.baseFrq },
+				uint8_t *src{ inData }, cmd{ 0xff }, N{}, baseCmd{ SI.baseCmd }, baseFrq{ SI.baseFrq },
 					insBank{ SI.insBank };
 				bool rowDone{ false }, hasNote{ false };
 				while ( row < inEventPosition ) {
@@ -416,7 +402,7 @@ namespace Editor
 					// advance this row
 					row += ep.m_CurrentDurationValue, ep.m_RemainingTicks -= ep.m_CurrentDurationValue;
 				}
-				return { row > inEventPosition, ( src - m_Data ) >= SI.size, uint8_t( src - m_Data ),
+				return { row > inEventPosition, ( src - inData ) >= SI.size, uint8_t( src - inData ),
 						 ep.m_CurrentDurationValue, cmd };
 			}
 		}
@@ -428,11 +414,11 @@ namespace Editor
 		// ATMDS 4 uses FrqIdBase, CmdBase, InsBase for better SNR, stored outside the actual sequence data.
 		// We need a "gather info" run through the sequence, first, to determine parameters and if at all
 		// this sequence can be packed using the ATMDS 4 scheme.
-		uint8_t			   frq_base{ 0xff }, cmd_base{ 0xff }, min_ins{}, max_ins{ 0xff };
-		std::vector< int > f7_rows, c7_rows; // remember where the bases could be switched
+		uint8_t				   frq_base{ 0xff }, cmd_base{ 0xff }, min_ins{}, max_ins{ 0xff };
+		std::vector< int >	   f7_rows, c7_rows; // remember where the bases could be switched
 
-		SI				   ir;
-		rng< 6 >		   inss;
+		SI					   ir;
+		ATMDS_4::BitRange< 6 > inss;
 		// 1st lap: produce intermediate representation and lists of base-changeable-rows
 		for ( int i{}; i < inData.GetLength(); ++i ) {
 			// we need a length an not an end sentinel - wtf ...
@@ -455,11 +441,11 @@ namespace Editor
 			return ir;
 		} else ir.insBank = inss.i & 0x20;
 		// 2nd lap: find bases
-		rng< 3 >   cmds;
-		rng< 5 >   frqs;
-		int		   dur{ -1 };
-		const auto gated   = m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Gate );
-		uint8_t	   prev_pl = 0xff;
+		ATMDS_4::BitRange< 3 > cmds;
+		ATMDS_4::BitRange< 5 > frqs;
+		int					   dur{ -1 };
+		const auto			   gated   = m_SequenceEvents.m_Payload.m_Sentinels.GetSentinel( SentinelType::Gate );
+		uint8_t				   prev_pl = 0xff;
 		for ( int i{}; i < ir.ir.size(); ++i ) {
 			auto& e = ir.ir[ i ];
 			if ( e.frq5 ) {
@@ -601,7 +587,7 @@ namespace Editor
 		// dudes! ATMDS-4-Solution: the minimum duration encountered inside a Sequence is kept inside mgmtData.
 		// Thus, those sequences are a one-byte single pause with GAT off.
 		const auto seqId = ( inAddress - ATMDS_4::_seq0 ) >> 8;
-		auto&	   si	 = m_SequenceInfo[ seqId ];
+		auto&	   si	 = m_Data.sequences[ seqId ];
 		// Sequence taking a 16 bar pause (where that 16 dur will be encoded by N-1)
 		si.ir			 = std::vector< SI::SEV >{ 1 }; // one empty SEV describes that pause
 		// begin pumping that data into memory
@@ -674,16 +660,13 @@ namespace Editor
 		return res;
 	}
 
-	bool DriverArchitectureATMDS4::Supports( AdditionalFeatures feat ) const noexcept
-	{ return ( feat == AdditionalFeatures::VirtualDataTables ); };
-
 	void DriverArchitectureATMDS4::ReadVirtualTablesFromMem( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
 	{
 		/*
 			The "virtual tables" - layer is the abstraction added to cope with "the new Design", where
-		 	a driver doesn't play back what the musician "sees", rather what the musician "wants to hear".
+			a driver doesn't play back what the musician "sees", rather what the musician "wants to hear".
 
-			SF2's basic desing allows for displaying the final tables of any coleur, but some tables need
+			SF2's basic design allows for displaying the final tables of any coleur, but some tables need
 			to be generated, not edited.  Therefore, the driver architecture should actually be used for
 			both: displaying also "derrived" tables, while keeping own management information inside this class.
 
@@ -697,65 +680,21 @@ namespace Editor
 										it is not to be expected to use such in Demos where above variations
 										of a driver make more sense. Thus, multiSID == multiSpeed is a "req.")
 		*/
-
-
-
-		const auto sn = di.GetMusicData().m_SequenceCount;
-		m_SequenceInfo.resize( sn );
-		for ( int si = 0; si < sn; ++si ) {
-			auto& i		 = m_SequenceInfo[ si ];
-			i.size		 = mem.GetByte( ATMDS_4::_seq_size + si );
-			i.baseFrq	 = mem.GetByte( ATMDS_4::_seq_frqbase + si );
-			i.baseCmd	 = mem.GetByte( ATMDS_4::_seq_cmdbase + si );
-			const auto c = mem.GetByte( ATMDS_4::_seq_insdur + si );
-			i.minDur	 = c & 0x1f;
-			i.insBank	 = c & 0x20;
-			i.packable	 = i.size > 0 ? SI::Packed : SI::Packable;
-		}
-	}
-
-	bool DriverArchitectureATMDS4::WriteVirtualTablesToMem( DriverInfo& di, Emulation::CPUMemory& mem ) noexcept
-	{
-		const auto sn = di.GetMusicData().m_SequenceCount;
-		for ( int s = 0; s < sn; ++s )
-			if ( const auto& si = m_SequenceInfo[ s ]; si.packable == SI::Packed ) { // only update packed infos.
-				mem.SetByte( ATMDS_4::_seq_size + s, si.size );
-				mem.SetByte( ATMDS_4::_seq_frqbase + s, si.baseFrq );
-				mem.SetByte( ATMDS_4::_seq_cmdbase + s, si.baseCmd );
-				mem.SetByte( ATMDS_4::_seq_insdur + s, si.insBank | si.minDur );
-			}
-		return true;
+		m_Data.initialize( mem );
 	}
 
 	std::vector< int > DriverArchitectureATMDS4::CreateSequenceUsageCount( const CPU* mem ) const noexcept
 	{
 		std::vector< int > res( 128, 0 );
-		uint8_t			   tmp[ 256 ];
 		for ( int song = 0; song < 16; song++ ) {
-			uint16_t onxt = mem->GetWord( ATMDS_4::_song + 8 * song );
-			bool needOrder[ 4 ] = { true };	// initially, all tracks need order data
-			if ( onxt ) { // song without order-address is undefined!
-				/**
-				 *	Now, the "single order approach" shows its "shortcomings", here.  We really have to note for
-				 *	each sequence, which tock-length it has, as well as the duration of the last event of the
-				 *	sequence to be able to determine order track access succession.  The only thing we know for
-				 *	sure is the initial state: Track 4 will fetch first, followed by the other tracks in descending
-				 *	order.
-				 */
-				for ( int track = 0; track < 4; track++ ) {
-					// use the song track data pointer to retrieve the track address
-					if ( addr ) { // is an order not "memorized, it does not yet exist."
-						mem->GetData( addr, tmp, 256 );
-						int endp{ 255 };
-						while ( endp // if an order does not contain an end sentinel, it is undefined!
-								&& tmp[ endp ] < m_OrderEvents.GetSentinel( SentinelType::Stop, Semantic::Parameter ) )
-							endp--;
-						for ( int pos = 0; pos < endp; pos++ ) {
-							// Sector → reset row command
-							if ( tmp[ pos ] <= m_OrderEvents.m_Payload.m_Value.m_Maximum ) res[ tmp[ pos ] ]++;
-						}
-					}
-				}
+			uint16_t onxt			= mem->GetWord( ATMDS_4::_song + 8 * song );
+			bool	 needOrder[ 4 ] = { true }; // initially, all tracks need order data
+			while ( onxt &&						// song without order-address is undefined!
+					( ( *mem )[ onxt ] != m_OrderEvents.m_Param.m_Sentinels.GetSentinel( SentinelType::Stop ) ) )
+			{
+				const auto V = ( *mem )[ onxt++ ];
+				if ( V >= m_OrderEvents.m_Payload.m_Value.m_Minimum && V <= m_OrderEvents.m_Payload.m_Value.m_Maximum )
+					res[ V ]++;
 			}
 		}
 		return res;
@@ -771,16 +710,16 @@ namespace Editor
 														const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
 	{
 		const auto su = GetSequenceUsageCount( di, mem );
-		int		   s  = su.size() - 1;
+		int		   s  = m_OrderEvents.m_Payload.m_Value.m_Maximum;
 		for ( ; s >= 0; --s )
-			if ( su[ s ] && m_SequenceInfo[ s ].packable == SI::Packed ) break;
-		if ( s >= 0 ) return ATMDS_4::_seq0 + 256 * ( s ) + m_SequenceInfo[ s ].size;
+			if ( su[ s ] && m_Data.sequences[ s ].packable == SI::Packed ) break;
+		if ( s >= 0 ) return ATMDS_4::_seq0 + 256 * ( s ) + m_Data.sequences[ s ].size;
 		else return 0; // cannot figure out top addr.
 	}
 
 	uint16_t DriverArchitectureATMDS4::GetSequenceLength( uint8_t inSequenceIndex, const DriverInfo& di,
 														  const Emulation::IMemoryRandomReadAccess& mem ) const noexcept
-	{ return m_SequenceInfo[ inSequenceIndex ].size; }
+	{ return m_Data.sequences[ inSequenceIndex ].size; }
 
 	uint8_t DriverArchitectureATMDS4::GetFirstUnusedSequenceIndex(
 		const DriverInfo& di, const Emulation::IMemoryRandomReadAccess& mem ) const noexcept

@@ -15,11 +15,16 @@
 #include "runtime/editor/global_constants.h"
 #include "runtime/editor/interfaces/ievent_definition.h"
 #include "runtime/editor/datasources/idatasource_events.h"
+#include "runtime/emulation/cpumemory.h"
+
 #include <array>
 #include <vector>
 
 namespace ATMDS_4
 {
+	// forward declarations
+	struct MusicPacket;
+
 	// a template for collecting the necessary bit ranges for sequence encoding.
 	template < int bits >
 	struct BitRange
@@ -36,15 +41,68 @@ namespace ATMDS_4
 		}
 	};
 
-	struct PackedSequenceInformation
-	{ // Sequence Information structure
-		struct SEV : public Editor::Event
-		{ bool one_byte{ true }, frq5{ false }, cmd3{ false }, set_base{ false }; };
+	// the parameter list simply exists to provide packable space for init data of all kinds.  256x2
+	struct Parameter
+	{
+		uint8_t par0{}, par1{};
+		// chaining of parameters may be made possible, also we need some way to mark it "in use"
+		enum { unused, in_use, usedByPrevious, usesNextItem = ( usedByPrevious << 1 ) } flags{ unused };
+	};
 
-		uint8_t size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
-		enum SPE : uint8_t { Packable, InstrumentBank, CommandRange, NoteRange, Packed } packable{};
-		std::vector< SEV >						   ir;
-		std::weak_ptr< Editor::IDataSourceEvents > ds;
+	// The effect references a modulator engine to run and optionally a cumulator with or without initial value.
+	// as there may be different kinds of effects, I believe a Pimpl-thingy may help abstract custom editors at
+	// some point in time.
+	struct IFX
+	{ /* this class must receive any custom editing "base functionality" in a disabled form, so derived
+		 classes can reimplement … e.g. CTOR: for overrideability needs a mem object to query data … */
+		uint8_t fx_id{ 128 };
+		IFX() = default;
+		IFX( const Emulation::CPUMemory& mem, uint8_t index )
+			: fx_id( index )
+		{}
+		virtual ~IFX() = default;
+	};
+	struct ZeroEffect : public IFX // the effect that sets up a 16 bit Zero-Value as its result.
+	{
+		using IFX::IFX;
+		virtual ~ZeroEffect() = default;
+	};
+	struct ConstEffect : public IFX // WTF did I make a distinction, here? [because a position was free]
+	{
+		uint8_t	 parameter_id{ 128 };
+		uint16_t const_value;
+		ConstEffect( MusicPacket& parent, const Emulation::CPUMemory& mem, uint8_t index );
+		virtual ~ConstEffect() = default;
+	};
+	struct SweepRow
+	{
+		bool	 loop{ false };
+		uint8_t	 steps{ 0 };
+		uint16_t payload{};
+	};
+	struct SweepEffect : public IFX
+	{
+		bool					has_initial{};
+		bool					no_reset{};
+		uint16_t				initial{};
+		std::vector< SweepRow > rows;
+		SweepEffect( const Emulation::CPUMemory& mem, uint8_t index );
+		virtual ~SweepEffect() = default;
+	};
+	struct TriGenEffect : public IFX
+	{
+		uint8_t frqid_downset;	// Parameter 1
+		uint8_t quarter_period; // Parameter 2, 6bits
+		bool	start_upwards{ true }, single_shot{ false };
+		TriGenEffect( MusicPacket& parent, const Emulation::CPUMemory& mem, uint8_t index );
+		virtual ~TriGenEffect() = default;
+	};
+	struct Effect
+	{
+		enum class Modulator { MOD_ZERO, MOD_CONST, MOD_SWEEP, MOD_TRIGEN } modulator{ Modulator::MOD_ZERO };
+		uint8_t cumInitId, paramId;
+		IFX		effect;
+		void	initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
 	};
 
 	struct ControlRow
@@ -59,44 +117,55 @@ namespace ATMDS_4
 		std::vector< ControlRow > CTRL;
 		uint8_t					  mfx{ 0x80 }, xfx{ 0x80 }, par0, par1, flags;
 		bool					  filterInstrument{ false };
+		void initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index, bool voice_seq );
 	};
 
 	// commands simply resemble the command table for now.
 	struct Command
 	{
-		ATMDS_4::cmd type;
-		uint8_t		 parameterId;
+		uint8_t type{ 0xff }; // initially no type
+		uint8_t parameterId;
+		void	initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
 	};
 
-	// The effect references a modulator engine to run and optionally a cumulator with or without initial value.
-	struct Effect
-	{
-		enum class Modulator { MOD_ZERO, MOD_CONST, MOD_SWEEP, MOD_TRIGEN } modulator{ Modulator::MOD_ZERO };
-		uint8_t cumInitId, paramId;
-	};
-
-	// the parameter list simply exists to provide packable space for init data of all kinds.  256x2
-	struct Parameter
-	{
-		uint8_t par0{}, par1{};
-		bool	usedByPrevious{ false }; // in case a Parameter is referenced by it previous row …
-		bool	usesNextItem{ false };	 // in case a Parameter references its next row … kinda linked-list
-	};
-
-	struct Order
-	{
-		struct OrderEvent
+	struct PackedSequenceInformation
+	{ // Sequence Information structure
+		struct SEV : public Editor::Event
 		{
-			int tock;
-			struct
-			{ // default init are "empty"-sentinels!
-				uint8_t transpose{};
-				uint8_t sequence{ 0xff };
-			} track[ 4 ];
-			enum class RowType : int { row, loop, stop } type{ RowType::stop };
+			bool	one_byte{ true }, frq5{ false }, cmd3{ false }, set_base{ false };
+					operator uint8_t() const noexcept { return uint8_t( m_Reserved ); }
+			uint8_t operator=( uint8_t duration ) noexcept { return ( uint8_t ) ( m_Reserved = duration ); }
 		};
-		std::vector< OrderEvent > events; // why limit size?
+
+		std::vector< SEV >		   ir;
+		Editor::IDataSourceEvents* ds{};
+		uint16_t				   tocks{}, lstEvtTock{};
+		int						   usage{};
+		uint8_t					   size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
+		bool					   voice_sequence{ true };
+		enum SPE : uint8_t { Packable, InstrumentBank, CommandRange, NoteRange, Packed } packable{};
+
+		// initialize from memory representation "EDITOR_LAYOUT" into intermediate rep
+		bool initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
+		// read and parse the sequence content using previously polled information
+		bool read( const Emulation::CPUMemory& mem, uint16_t addr );
+		// secondary run after order decomposition: now the sequence usage is known, thus instruments
+		// and commands can be decomposed.
+		void parseUsage( MusicPacket& parent, const Emulation::CPUMemory& mem );
 	};
+
+	struct OrderEvent
+	{
+		int tock{}, dur{ INT_MAX };
+		struct
+		{ // default init are "empty"-sentinels!
+			uint8_t transpose{};
+			uint8_t sequence{ 0xff };
+			uint8_t access_order{ 0xff }; // undefined access order!
+		} track[ 4 ];
+		enum class RowType : int { row, loop, stop } type{ RowType::stop };
+	};
+	using Order = std::vector< OrderEvent >;
 
 	struct Song
 	{
@@ -105,6 +174,7 @@ namespace ATMDS_4
 		uint8_t		tempo_index, start_delay_ticks, initial_volume, frame_rate_id;
 		// Auxiliary data
 		std::string name;
+		bool		initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
 	};
 
 	// a complete intermediate packet of music - as used to with C64 music: there are hard restrictions
@@ -121,6 +191,10 @@ namespace ATMDS_4
 		std::array< PackedSequenceInformation, 128 > sequences;
 		// The list of songs connects all pieces together, as it provides the order
 		std::array< Song, 16 >						 songs;
+		int											 song_count{};
+
+		// read a song from memory representation "EDITOR_LAYOUT" into intermediate rep
+		bool										 initialize( const Emulation::CPUMemory& mem );
 	};
 
 } // namespace ATMDS_4

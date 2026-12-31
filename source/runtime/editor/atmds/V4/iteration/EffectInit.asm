@@ -10,7 +10,7 @@
 	.memblock "Effect-Init: Constants-init"
 		ifx_zero:		and #0
 						sta const_l,x
-						bcc ifx_czback
+						beq ifx_czback
 
 		ifx_constants:	asl					// clears the Carry Flag!
 						bpl ifx_zero
@@ -52,7 +52,7 @@
 						and #$c0                // sollte ein gesetztes Carry aus der Subtraktion
 						ror						// mitbringen
 						sta tg_dir,x            // für den 1.Spike mitliefern und in Bit6 OneShot
-						sta tg_cnt,x            // kodieren.
+						sta tg_cnt,x            // kodieren. CNT negativ → 1. Spike sofort
 						and #0
 						sta tg_lo,x
 						sta tg_hi,x

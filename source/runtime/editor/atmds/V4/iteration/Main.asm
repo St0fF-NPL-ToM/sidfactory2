@@ -44,11 +44,11 @@ play:						jmp driver_run_tick
 	.label bit_0 			= voice_filter
 	.label bit_1 			= voice_filter+7
 	.label bit_2 			= voice_filter+14
-	// bit_3 kommt an ein #imm:$08|%00001000	☑
-	// bit_4 steht vor einem bpl				☑
-	// bit_5 #$20|%00100000						☑
-	// bit_6 #$40|%01000000						☑
-	// bit_7 #$80|%10000000
+	// bit_3 kommt an ein #imm:$08|%00001000	☑ [Init]
+	// bit_4 steht vor einem bpl				☑ [Init]
+	// bit_5 #$20|%00100000						☑ [Tracking]
+	// bit_6 #$40|%01000000						☑ [Tracking]
+	// bit_7 #$80|%10000000						☑ [Tocking]
 //	---------------------------------------------------------------------------
 //	Der traditionelle Player-ID-String ...
 //	---------------------------------------------------------------------------

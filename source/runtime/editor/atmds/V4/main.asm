@@ -3,6 +3,8 @@
 //
 // First build the Driver in the "Driver" segment
 
+#define DEFINE_COMMANDS
+
 #import "iteration/Version.asm"
 .const main_stem = "ATMDS-4-" + main_verstr
 .label driver_descriptor = $ad
@@ -10,6 +12,13 @@
 #import "iteration/Main.asm"
 
 #if ASSEMBLE_SF2_DRIVER
+	// prepare extra Labels to be exported to SF2 CPP sources as a single source of truth:
+	.namespace ORD_PARAM {	.label TRPL = $80	;	.label LOP = $ff	}
+	.namespace SEQ_PARAM {	.label EMPTY = $80	;	.label LEGATO = $f0	;	.label STOP = $ff	}
+	.namespace SEQ_COMND {	.label EMPTY = $80	}
+	.namespace SEQ_PAYLD {	.label GATE = $ff	;	.label EMPTY = $fe	;	.label MARK = $fd	;	.label MARK2 = $fc	}
+
+	// now build SF2 headers etc.
 	#import "SF2_driverBase.asm"
 
 	.segment Dry [start=$f80,virtual]
@@ -28,7 +37,7 @@
 	.const DB = DriverBlock( "Driver", $1000 - Driver_Size, driver_code_end, "", $1c00, $d000,
 		initAddress, stopAddress, updateAddress, SIDchannelOffsetAddress, DriverStateAddress,
 		tocks, 0, seq_id, 0, seq_pos, ord_trp, seq_dur, ins, nxt_cmd, nxt_evt, 0,
-		evt_dur, dispatch, E_finished // ←dispatch done (maybe triggerSync?)
+		evt_dur, dispatch, DISPATCHED // ←dispatch done (maybe triggerSync?)
 	)
 	// Table-Definitions
 	// Type, ID, Name, TextFieldWidth, DataLayout, Properties, InsDelID, CrActID, ColorID, Address, Columns, Rows, visRows
