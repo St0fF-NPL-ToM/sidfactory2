@@ -33,11 +33,15 @@
 	// Prepare our Driver Descriptions:
 	.enum { ORDER = 0, SONG = 1, GROOVE = 2, COMMAND = 3, EFFECT = 4, PARAMETER = 5, INIT = 6, INSTRUMENT = 7, CONTROL = 8, ARP = 9, SWEEP = 10 };
 
-	// Driver-Commons
+	// Driver-Commons:
+	// m_InitAddress, 				m_StopAddress, 			m_UpdateAddress, 		m_SIDChannelOffsetAddress,	m_DriverStateAddress,		m_TickCounterAddress,
+	// m_OrderListIndexAddress, 	m_SequenceIndexAddress, m_SequenceInUseAddress, m_CurrentSequenceAddress,	m_CurrentTransposeAddress, 	m_CurrentSequenceEventDurationAddress,
+	// m_NextInstrumentAddress, 	m_NextCommandAddress,	m_NextNoteAddress,		m_NextNoteIsTiedAddress,	m_TempoCounterAddress,		m_TriggerSyncAddress,
+	// m_NoteEventTriggerSyncValue,	m_ReservedByte,			m_ReservedWord
 	.const DB = DriverBlock( "Driver", $1000 - Driver_Size, driver_code_end, "", $1c00, $d000,
 		initAddress, stopAddress, updateAddress, SIDchannelOffsetAddress, DriverStateAddress,
-		tocks, 0, seq_id, 0, seq_pos, ord_trp, seq_dur, ins, nxt_cmd, nxt_evt, 0,
-		evt_dur, dispatch, DISPATCHED // ←dispatch done (maybe triggerSync?)
+		tocks, ord_ptr, seq_id, 0, seq_pos, ord_trp, evt_dur, nxt_ins, nxt_cmd, nxt_evt, nxt_evt,
+		tick, dispatch, DISPATCHED // ←dispatch done (maybe triggerSync?)
 	)
 	// Table-Definitions
 	// Type, ID, Name, TextFieldWidth, DataLayout, Properties, InsDelID, CrActID, ColorID, Address, Columns, Rows, visRows
@@ -54,8 +58,13 @@
 		DriverTable( Generic_Table,     PARAMETER, 	"CMD-Params",           0,	ColumnMajor,    0,                      $ff, $ff, $ff, _params_c0, 2, 128, 10 )
 	)
 	.const InstrumentInfos = List().add( "FLG", "TI", "FX", "XI", "P0", "P1" )
-	// we do not have an order-list anymore … it is contained within the _song list!
-	.const MusicData = MusicData( 4, 0, 0, 128, _seq_lo, _seq_hi, 256, _order0, 256, _seq0	)
+	// we do not have an order-list anymore … it is contained within the _song list!  But SF2 needs its "one order per track" …
+	// So: the driver architecture handles virtual tables only for SF2 - Addresses @$cfc0, virtual Orders @$e000
+	// 	m_TrackCount,					m_TrackOrderListPointersLowAddress,	m_TrackOrderListPointersHighAddress,	m_SequenceCount,
+	//	m_SequencePointersLowAddress,	m_SequencePointersHighAddress,		m_OrderListSize,						m_OrderListTrack1Address,
+	//	m_SequenceSize,					m_Sequence00Address
+	.const MusicData = MusicData( 4, $cfc0, $cfe0, 128, _seq_lo, _seq_hi, 256, $e000, 256, _seq0 )
+
 	.const ColorRules = List().add(
 
 	)

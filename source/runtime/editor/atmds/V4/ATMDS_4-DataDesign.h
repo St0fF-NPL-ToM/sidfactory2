@@ -2,6 +2,26 @@
 /**********************************************************************************************************************
  *  SF2 - intermediate Data Design for ATMDS 4																		  *
  *  ==========================================																		  *
+ *	Differences to conventional drivers:																			  *
+ *	-	Uses a single order approach: a single order provides the sequence and transposition information for all 4    *
+ *		tracks.																										  *
+ *	-	The filter is a normal track, using instruments and commands and playing notes:								  *
+ *		This approach becomes possible as soon as you abstract away music semantics from the driver. Then might come  *
+ *		to realize there are 4 basic building blocks inside the SID chip, each of which having:						  *
+ *		-	an own control register																					  *
+ *		-	an output frequency selection of >8 bits																  *
+ *		-	an integrated "result modulator" - hereby called "sound modificator"									  *
+ *																													  *
+ *		This description fits both: the filter block and the 3 voice blocks of the SID								  *
+ *																													  *
+ **********************************************************************************************************************
+ *	This requires the "intermediate data design".  SF2-editing of 4 order lists must be broken down to the access	  *
+ *	patterns and the single order list, the driver uses for playback.  Also, keeping a higher-level representation of *
+ *	the other data opens up possibilities to "add custom editing facilities."										  *
+ *																													  *
+ *	-	upon load: scan music memory and traverse content → produce intermediate format								  *
+ *		-	"virtual" order memory is "reserved" by the driver description:											  *
+ *			OrderAddressTables: $CFC0|$CFE0;	Orders: $E000														  *
  *********************************************************************************************************************/
 #if linux
 #	pragma GCC diagnostic push
@@ -45,8 +65,10 @@ namespace ATMDS_4
 	struct Parameter
 	{
 		uint8_t par0{}, par1{};
-		// chaining of parameters may be made possible, also we need some way to mark it "in use"
+		// chaining of parameters may be made possible, also we need some way to mark it "in use", as
+		// well as describe those chains: "uses"-enums behave like Flags!
 		enum { unused, in_use, usedByPrevious, usesNextItem = ( usedByPrevious << 1 ) } flags{ unused };
+		operator bool() const noexcept { return flags; }
 	};
 
 	// The effect references a modulator engine to run and optionally a cumulator with or without initial value.
@@ -55,12 +77,13 @@ namespace ATMDS_4
 	struct IFX
 	{ /* this class must receive any custom editing "base functionality" in a disabled form, so derived
 		 classes can reimplement … e.g. CTOR: for overrideability needs a mem object to query data … */
-		uint8_t fx_id{ 128 };
+		uint8_t fx_id{ 128 }; // ID > 127 → unused
 		IFX() = default;
 		IFX( const Emulation::CPUMemory& mem, uint8_t index )
 			: fx_id( index )
 		{}
 		virtual ~IFX() = default;
+		operator bool() const noexcept { return fx_id < 128; }
 	};
 	struct ZeroEffect : public IFX // the effect that sets up a 16 bit Zero-Value as its result.
 	{
@@ -99,10 +122,12 @@ namespace ATMDS_4
 	};
 	struct Effect
 	{
-		enum class Modulator { MOD_ZERO, MOD_CONST, MOD_SWEEP, MOD_TRIGEN } modulator{ Modulator::MOD_ZERO };
+		enum Modulator : uint8_t { MOD_ZERO, MOD_CONST, MOD_SWEEP, MOD_TRIGEN } modulator{ Modulator::MOD_ZERO };
 		uint8_t cumInitId, paramId;
+		bool	in_use{ false };
 		IFX		effect;
 		void	initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
+				operator bool() const noexcept { return in_use; }
 	};
 
 	struct ControlRow
@@ -112,20 +137,22 @@ namespace ATMDS_4
 		bool	 drum, prev, loop, stop;
 	};
 
-	struct Instrument
+	struct Instrument // instruments need their control table range to be "usable"
 	{
-		std::vector< ControlRow > CTRL;
+		std::vector< ControlRow > CTRL; // empty control → unused
 		uint8_t					  mfx{ 0x80 }, xfx{ 0x80 }, par0, par1, flags;
 		bool					  filterInstrument{ false };
 		void initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index, bool voice_seq );
+			 operator bool() const noexcept { return !CTRL.empty(); }
 	};
 
 	// commands simply resemble the command table for now.
 	struct Command
 	{
-		uint8_t type{ 0xff }; // initially no type
+		uint8_t type{ 0xff }; // initially no type → unused
 		uint8_t parameterId;
 		void	initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
+				operator bool() const noexcept { return type < 0xff; }
 	};
 
 	struct PackedSequenceInformation
@@ -144,6 +171,7 @@ namespace ATMDS_4
 		uint8_t					   id{}, size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
 		bool					   voice_sequence{ true };
 		enum SPE : uint8_t { Packable, InstrumentBank, CommandRange, NoteRange, Packed } packable{};
+			 operator bool() const noexcept { return usage; }
 
 		// initialize from memory representation "EDITOR_LAYOUT" into intermediate rep
 		bool initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
@@ -176,6 +204,7 @@ namespace ATMDS_4
 		// Auxiliary data
 		std::string name;
 		bool		initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int index );
+					operator bool() const noexcept { return !order.empty(); }
 	};
 
 	// a complete intermediate packet of music - as used to with C64 music: there are hard restrictions
@@ -198,6 +227,25 @@ namespace ATMDS_4
 		bool										 initialize( const Emulation::CPUMemory& mem );
 		bool										 initializeEmpty( Emulation::CPUMemory& mem );
 		uint8_t										 initializeSong( Emulation::CPUMemory& mem );
+
+		// Virtual data updates:
+		//	It depends on the previous changes, which pieces of data need to be "refreshed".
+		// 	- song_changed: A song was created, or its order was modified (resp. one of its virtual orders).
+		// 	  				_song table in memory should be up-to-date, already.
+		// 					Virtual orders must have changed for this specific song, thus the real driver
+		//					order for that song needs to be updated.  When creating a new song, sequence
+		//					usage etc. is kept up to date, deleting a song is NYI.
+		//	- sequence_changed:
+		//					A sequence manipulation makes it necessary to check, if order access
+		//					patterns changed due to the sequence edit (e.g. lastEventTock did change).
+		//					If so: the corresponding order(s) need re-evaluation so they still mirror
+		//					the virtual table's contents.
+		// 	- instruments_changed:
+		//	- tables_changed:
+		//					These two booleans are given in case we receive callbacks on table editing.
+		//					They shall be used to keep internal records up to date - e.g. VDA READS
+		//					modified instruments / tables from emulation memory into local data structures.
+		void VirtualDataUpdate( int song_changed, int sequence_changed, bool instruments_changed, bool tables_changed );
 	};
 
 } // namespace ATMDS_4

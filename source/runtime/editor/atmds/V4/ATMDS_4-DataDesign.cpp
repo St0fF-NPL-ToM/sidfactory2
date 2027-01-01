@@ -55,7 +55,7 @@ namespace ATMDS_4
 	{
 		// The effect describes the modulator to use and optionally if results shall be cumulated
 		// (if so: which starting value to apply)
-
+		in_use	  = true;
 		cumInitId = mem[ _effect_c0 + index ], paramId = mem[ _effect_c1 + index ];
 		modulator = Modulator( ( cumInitId & 0b11000000 ) >> 6 );
 		cumInitId &= 0b00111111;
@@ -325,10 +325,22 @@ namespace ATMDS_4
 	bool MusicPacket::initializeEmpty( Emulation::CPUMemory& mem )
 	{
 		// What exactly does "empty" mean?  "Prepare an initial memory configuration", I'd say …
-		// -> completely empty sequences: length == 0 - actually, we can zero all memory, first
-		mem.Set( 0x0, ATMDS_4::_seq_size, ATMDS_4::_seq0 + 128 * 256 - ATMDS_4::_seq_size );
-		mem.Set( 0x84, ATMDS_4::_groove, 1 ); // most likely maximum speed at pos #0
-		return initializeSong( mem ) == 0;	  // but I guess one song should be initialized
+		mem.Set( 0x01, _seq_size, 128 );   // single byte sequences
+		mem.Set( 0x0f, _seq_insdur, 128 ); // duration 16, insBank #0
+										   // unset bases, resets everything following to zero!
+		mem.Set( 0x00, _seq_frqbase, _seq0 + 256 * 128 - _seq_frqbase );
+		mem.Set( 0xff, _cmd_id, 128 );	   // commands should have no type initially
+		mem.Set( 0xff, _ins_fx, 64 );	   // initial INS cfg.: no FX
+		mem.Set( 0xff, _ins_xi, 64 );	   // initial INS cfg.: no FX
+		mem.Set( 0x91, _control_c0, 256 ); // set CTRL value "STOP" on all rows
+		mem.Set( 0x80, _sweep_c0, 256 );   // same about Sweeps.
+		for ( int s = 0; s < 128; ++s )	   // prepare sequence pointers
+			mem.SetByte( _seq_lo + s, uint8_t( ( _seq0 + s * 256 ) & 0xff ) ),
+				mem.SetByte( _seq_hi + s, uint8_t( ( _seq0 + s * 256 ) >> 8 ) ),
+				mem.SetByte( _seq0 + 256 * s, SEQ_NoHR | SEQ_NoFRQ ); // single pause sequence
+		if ( initializeSong( mem ) == 0 )							  // but I guess one song should be initialized
+			return initialize( mem );								  // and virtual data also needs to be reset.
+		else return false;
 	}
 
 	uint8_t MusicPacket::initializeSong( Emulation::CPUMemory& mem )
@@ -366,13 +378,25 @@ namespace ATMDS_4
 					mem.SetByte( newOA + i, free_seq ); // add sequence to order
 					// set it up
 					sequences[ free_seq ].clear( mem, 16, bool( _trk != 3 ) );
+					sequences[ free_seq ].usage++;
 				}
-				mem.SetByte( newOA + 4, 0xff );
+				mem.SetByte( newOA + 4, 0xff ); // set end marker
 				return song;
 			}
 		}
 		return 0xff;
 	}
 
+	void MusicPacket::VirtualDataUpdate( int  song_changed,
+										 int  sequence_changed,
+										 bool instruments_changed,
+										 bool tables_changed )
+	{
+		if ( song_changed >= 0 && song_changed < 16 ) { // updates after song changes
+		}
+		if ( sequence_changed >= 0 && sequence_changed < abs( _seq_hi - _seq_lo ) ) {}
+		if ( instruments_changed ) {}
+		if ( tables_changed ) {}
+	}
 
 } // namespace ATMDS_4
