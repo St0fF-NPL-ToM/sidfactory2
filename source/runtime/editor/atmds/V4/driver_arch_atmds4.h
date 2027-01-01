@@ -62,8 +62,8 @@ namespace Editor
 		bool			   InitializeEmpty( CPU* inCPUMemory ) override;
 		uint8_t			   InitializeSong( CPU* inCPUMemory ) override;
 
-		bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
 		EventsPackResult   PackEvents( const IDataSourceEvents& inData, uint8_t* ouTernalBuffer ) override;
+		bool			   MayPushData( IDataSourceEvents&, const DriverInfo&, const DriverState& ) override;
 		EventsUnpackResult UnpackEvents( IDataSourceEvents& outData, uint8_t* inTernalBuffer ) override;
 		EventsPackedRowPos GetNextIndexPackedPosition( const IDataSourceEvents& inSource, int inEventPosition,
 													   uint8_t* m_Data, uint16_t m_PackedSize ) const override;
@@ -87,8 +87,7 @@ namespace Editor
 
 	  private:
 		SI					 PPSequence( const IDataSourceEvents& inData ) const noexcept;
-		void 				 ProcessMemorySequence( int id, Emulation::CPUMemory&  );
-		std::vector< int >	 CreateSequenceUsageCount( const CPU* ) const noexcept;
+		void				 ProcessMemorySequence( int id, Emulation::CPUMemory& );
 
 		uint8_t				 m_LastSequenceChangePosition;
 		ATMDS_4::MusicPacket m_Data;

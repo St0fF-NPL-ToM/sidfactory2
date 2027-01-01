@@ -139,9 +139,9 @@ namespace ATMDS_4
 
 		std::vector< SEV >		   ir;
 		Editor::IDataSourceEvents* ds{};
-		uint16_t				   tocks{}, lstEvtTock{};
 		int						   usage{};
-		uint8_t					   size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
+		uint16_t				   tocks{}, lstEvtTock{};
+		uint8_t					   id{}, size{}, insBank{}, minDur{}, baseFrq{ 0xff }, baseCmd{ 0xff };
 		bool					   voice_sequence{ true };
 		enum SPE : uint8_t { Packable, InstrumentBank, CommandRange, NoteRange, Packed } packable{};
 
@@ -152,6 +152,7 @@ namespace ATMDS_4
 		// secondary run after order decomposition: now the sequence usage is known, thus instruments
 		// and commands can be decomposed.
 		void parseUsage( MusicPacket& parent, const Emulation::CPUMemory& mem );
+		void clear( Emulation::CPUMemory& mem, int duration, bool is_voice = true );
 	};
 
 	struct OrderEvent
@@ -195,6 +196,8 @@ namespace ATMDS_4
 
 		// read a song from memory representation "EDITOR_LAYOUT" into intermediate rep
 		bool										 initialize( const Emulation::CPUMemory& mem );
+		bool										 initializeEmpty( Emulation::CPUMemory& mem );
+		uint8_t										 initializeSong( Emulation::CPUMemory& mem );
 	};
 
 } // namespace ATMDS_4

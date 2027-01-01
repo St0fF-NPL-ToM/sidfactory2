@@ -119,8 +119,11 @@ namespace Editor
 															   CPU*							  inCPUMemory,
 															   const DriverInfo&			  inDriverInfo ) = 0;
 
-		/** Let's go for some criticism pointing out the route to "correct" development …
-		 *	→ WTF ... "SetEmptySequence", "SetEmptyOrderList" - did you mean "initializeSong" maybe?
+		/** These functions are not used widely, only import utils and screen edit utils use them.
+		 *	→ about the import path: actually, all that import is SF2 architecture, so probably like with the
+		 *	  optimizer, an importer could become part of the interface.
+		 *	- until then, those functions are kept, their replacements "InitializeEmpty" and "InitializeSong"
+		 *	  are already part of the Interface
 		 */
 		virtual void			   SetEmptySequence( CPU* inCPUMemory, unsigned short inAddress )			 = 0;
 		virtual void			   SetEmptyOrderList( CPU* inCPUMemory, unsigned short inAddress )			 = 0;

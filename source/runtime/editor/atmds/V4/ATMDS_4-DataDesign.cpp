@@ -121,6 +121,7 @@ namespace ATMDS_4
 
 	bool PackedSequenceInformation::initialize( MusicPacket& parent, const Emulation::CPUMemory& mem, int si )
 	{
+		id			 = si;
 		size		 = mem.GetByte( ATMDS_4::_seq_size + si );
 		baseFrq		 = mem.GetByte( ATMDS_4::_seq_frqbase + si );
 		baseCmd		 = mem.GetByte( ATMDS_4::_seq_cmdbase + si );
@@ -205,6 +206,26 @@ namespace ATMDS_4
 			if ( r.m_Command != uint8_t( SEQ_COMND::EMPTY ) ) // Command execution
 				parent.commands[ r.m_Command ].initialize( parent, mem, r.m_Command );
 		}
+	}
+
+	// Duration is given in Bars / Tocks (stored as a delay - e.g. D-1)
+	void PackedSequenceInformation::clear( Emulation::CPUMemory& mem, int duration, bool vs )
+	{
+		// ATMDS-4-Solution: the minimum duration encountered inside a Sequence is kept inside mgmtData.
+		// Thus, those sequences are a one-byte single pause with GAT off.
+		ir = std::vector< SEV >{ 1 }; // one empty SEV describes that pause
+		// begin pumping that data into memory
+		// → this is a sequence with one non-extending pause, using this minimum duration.
+		mem.SetByte( _seq0 + 256 * id, ATMDS_4::SEQ_NoHR | ATMDS_4::SEQ_NoFRQ );
+		mem.SetByte( _seq_size + id, size = 1 );
+		mem.SetByte( _seq_insdur + id, minDur = duration - 1 );
+		mem.SetByte( _seq_frqbase + id, baseFrq = 0 );
+		mem.SetByte( _seq_cmdbase + id, baseCmd = 0 );
+		tocks		   = duration;
+		voice_sequence = vs;
+		usage = lstEvtTock = insBank = 0;
+		packable					 = Packed;
+		ds							 = nullptr;
 	}
 
 
@@ -300,4 +321,58 @@ namespace ATMDS_4
 
 		return true;
 	}
+
+	bool MusicPacket::initializeEmpty( Emulation::CPUMemory& mem )
+	{
+		// What exactly does "empty" mean?  "Prepare an initial memory configuration", I'd say …
+		// -> completely empty sequences: length == 0 - actually, we can zero all memory, first
+		mem.Set( 0x0, ATMDS_4::_seq_size, ATMDS_4::_seq0 + 128 * 256 - ATMDS_4::_seq_size );
+		mem.Set( 0x84, ATMDS_4::_groove, 1 ); // most likely maximum speed at pos #0
+		return initializeSong( mem ) == 0;	  // but I guess one song should be initialized
+	}
+
+	uint8_t MusicPacket::initializeSong( Emulation::CPUMemory& mem )
+	{
+		int		 song{};
+		uint16_t lastOA{};
+		auto	 findNextUnused = [ & ]( int si )
+		{
+			while ( si < 128 && sequences[ si ].usage == 0 && sequences[ si ].size < 2 ) ++si;
+			return si;
+		};
+		// first, find an unused song by scanning for undefined order addresses:
+		while ( song < 16 && ( lastOA = mem.GetWord( _song + 8 * song ) > 0 ) ) ++song;
+
+		if ( song < 16 ) {
+			// Check the amount of unused sequences: a song with less than 2 distinct order rows
+			// doesn't make up for music, I'd guess.  Which leads to the conclusion, that 16 songs
+			// are way too much for only 128 distinct sequences …
+			int free_seq{}, min_free{ 0xff }, si{};
+			for ( ; si < 128; ++si )
+				if ( sequences[ si ].usage == 0 ) ++free_seq, min_free = std::min( min_free, si );
+
+			// find next order address: error state in case "out of memory"!
+			const uint16_t newOA = ( lastOA ? ( lastOA + 256 ) & 0xff00 : _order0 );
+
+			// prepare data for a "stopping" song.
+			if ( newOA < _seq0 && free_seq > 7 ) {
+				// First: prepare init data (the same for all songs, adjustable in the editor.)
+				const uint8_t song_init[] = {
+					uint8_t( newOA & 255 ), uint8_t( ( newOA >> 8 ) & 0xffu ), 0, 0, 0, 4, 15, 0 };
+				mem.SetData( _song + 8 * song, song_init, sizeof( song_init ) );
+
+				// Now, prepare the order and first empty sequences.
+				for ( int _trk{ 3 }, i{}; _trk >= 0; --_trk, ++i ) {
+					mem.SetByte( newOA + i, free_seq ); // add sequence to order
+					// set it up
+					sequences[ free_seq ].clear( mem, 16, bool( _trk != 3 ) );
+				}
+				mem.SetByte( newOA + 4, 0xff );
+				return song;
+			}
+		}
+		return 0xff;
+	}
+
+
 } // namespace ATMDS_4

@@ -33,7 +33,7 @@ namespace Editor
 				// Get Music data descriptor
 				const DriverInfo::MusicData& music_data			 = inDriverInfo.GetMusicData();
 
-				// Reset contents of any subsequent sequences
+				// Reset contents of any subsequent sequences, as saving would have cut them off.
 				IDriverArchitecture*		 driver_architecture = inDriverInfo.GetDriverArchitecture();
 
 				for ( int i = highest_sequence_index + 1; i < music_data.m_SequenceCount; ++i ) {
